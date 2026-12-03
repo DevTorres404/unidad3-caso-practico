@@ -138,7 +138,7 @@ export function PaymentForm({
     <section className="payment-panel">
       <h2>Completa tu reserva</h2>
       <p className="muted">
-        Este pago es simulado. No ingreses datos bancarios reales.
+        Pasarela en modo pruebas: no ingreses datos bancarios reales.
       </p>
       <fieldset disabled={busy || Boolean(attempt) || expired}>
         <legend>Método de pago</legend>
@@ -172,7 +172,7 @@ export function PaymentForm({
           ))}
         </div>
         <label>
-          Resultado de demostración
+          Simulación de respuesta
           <select
             value={mode}
             onChange={(e) => setMode(e.target.value as SimulationMode)}

@@ -12,6 +12,7 @@ import {
 import { useSession } from "@/lib/hooks";
 import { saveSession } from "@/lib/session";
 import { Button } from "@/components/ui/button";
+import { BrandLogo } from "@/components/brand-logo";
 // Sidebar, workspace switcher and bordered header adapted from the Chronicle mockup.
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -23,8 +24,10 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       </a>
       <aside className="admin-sidebar">
         <Link className="brand" href="/admin">
-          <Ticket size={26} />
-          butaca.
+          <BrandLogo size={28} />
+          <span>
+            butaca<span className="brand-dot">.</span>
+          </span>
         </Link>
         <div className="workspace-label">
           <span>

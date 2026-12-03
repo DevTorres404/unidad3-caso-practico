@@ -18,6 +18,12 @@ describe("Login", () => {
       );
     vi.stubGlobal("fetch", fetcher);
     render(<Login />);
+    fireEvent.change(screen.getByLabelText("Correo electrónico"), {
+      target: { value: "user1@ticketing.test" },
+    });
+    fireEvent.change(screen.getByLabelText("Contraseña"), {
+      target: { value: "password" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Iniciar sesión" }));
     await waitFor(() =>
       expect(navigation.router.replace).toHaveBeenCalledWith("/reservas/b-1"),
@@ -25,7 +31,7 @@ describe("Login", () => {
     expect(readSession()?.token).toBe("new-token");
     expect(readSession()!.expiresAt).toBeGreaterThan(Date.now() + 3500000);
   });
-  it("does not follow an external return URL and allows quick user selection", async () => {
+  it("does not follow an external return URL and submits entered credentials", async () => {
     navigation.search = "next=https%3A%2F%2Fevil.test";
     const fetcher = vi
       .fn()
@@ -38,10 +44,12 @@ describe("Login", () => {
       );
     vi.stubGlobal("fetch", fetcher);
     render(<Login />);
-    fireEvent.click(screen.getByRole("button", { name: "Usuario 2" }));
-    expect(screen.getByLabelText("Correo electrónico")).toHaveValue(
-      "user2@ticketing.test",
-    );
+    fireEvent.change(screen.getByLabelText("Correo electrónico"), {
+      target: { value: "user2@ticketing.test" },
+    });
+    fireEvent.change(screen.getByLabelText("Contraseña"), {
+      target: { value: "password" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Iniciar sesión" }));
     await waitFor(() =>
       expect(navigation.router.replace).toHaveBeenCalledWith("/mis-reservas"),
@@ -55,6 +63,12 @@ describe("Login", () => {
         .mockResolvedValue(Response.json({ status: 401 }, { status: 401 })),
     );
     render(<Login />);
+    fireEvent.change(screen.getByLabelText("Correo electrónico"), {
+      target: { value: "user1@ticketing.test" },
+    });
+    fireEvent.change(screen.getByLabelText("Contraseña"), {
+      target: { value: "wrong" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Iniciar sesión" }));
     await screen.findByRole("alert");
     expect(readSession()).toBeNull();

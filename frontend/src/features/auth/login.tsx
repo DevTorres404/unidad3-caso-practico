@@ -1,21 +1,27 @@
 "use client";
 import { useState, useRef, type FormEvent } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowRight, ShieldCheck, Ticket } from "lucide-react";
+import { ArrowRight, ShieldCheck } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import type { User } from "@/lib/models";
 import { saveSession } from "@/lib/session";
 import { safeReturnPath } from "@/lib/rules";
 import { Button } from "@/components/ui/button";
 import { ErrorPanel } from "@/components/feedback";
+import { BrandLogo } from "@/components/brand-logo";
 export function Login() {
-  const [email, setEmail] = useState("user1@ticketing.test");
-  const [password, setPassword] = useState("password");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
   const submitting = useRef(false);
   const router = useRouter();
   const params = useSearchParams();
+  const nextParam = params.get("next");
+  const registerHref = nextParam
+    ? `/registro?next=${encodeURIComponent(nextParam)}`
+    : "/registro";
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (submitting.current) return;
@@ -48,7 +54,7 @@ export function Login() {
   return (
     <main className="container login-grid page-section">
       <section className="login-story">
-        <Ticket size={42} />
+        <BrandLogo size={46} />
         <span className="eyebrow">TU PRÓXIMA EXPERIENCIA</span>
         <h1>
           Hay momentos que
@@ -66,32 +72,16 @@ export function Login() {
       <section className="form-card">
         <span className="eyebrow">BIENVENIDO A BUTACA</span>
         <h2>Inicia sesión</h2>
-        <p className="muted">Usa una de las cuentas de demostración.</p>
-        <div className="demo-users" aria-label="Seleccionar usuario de prueba">
-          {[1, 2, 3, 4].map((n) => (
-            <button
-              key={n}
-              type="button"
-              className={email === `user${n}@ticketing.test` ? "active" : ""}
-              onClick={() => setEmail(`user${n}@ticketing.test`)}
-            >
-              Usuario {n}
-            </button>
-          ))}
-          <button
-            type="button"
-            className={email === "admin@ticketing.test" ? "active" : ""}
-            onClick={() => setEmail("admin@ticketing.test")}
-          >
-            Administrador
-          </button>
-        </div>
+        <p className="muted">
+          Ingresa con tu correo electrónico y contraseña para continuar.
+        </p>
         <form onSubmit={submit}>
           <label>
             Correo electrónico
             <input
               type="email"
               value={email}
+              placeholder="nombre@correo.com"
               onChange={(e) => setEmail(e.target.value)}
               autoComplete="username"
               required
@@ -102,6 +92,7 @@ export function Login() {
             <input
               type="password"
               value={password}
+              placeholder="••••••••"
               onChange={(e) => setPassword(e.target.value)}
               autoComplete="current-password"
               required
@@ -113,8 +104,11 @@ export function Login() {
             <ArrowRight size={18} />
           </Button>
         </form>
-        <p className="small muted">
-          Contraseña de demostración: <strong>password</strong>
+        <p className="muted" style={{ marginTop: "1rem", textAlign: "center" }}>
+          ¿No tienes cuenta?{" "}
+          <Link href={registerHref} style={{ textDecoration: "underline" }}>
+            Crear cuenta
+          </Link>
         </p>
       </section>
     </main>

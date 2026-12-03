@@ -45,6 +45,7 @@ function Editor({ initial }: { initial?: TicketEvent }) {
   const [fields, setFields] = useState({
     title: initial?.title ?? "",
     description: initial?.description ?? "",
+    image_url: initial?.image_url ?? "",
     category: initial?.category ?? ("CONCERT" as Category),
     organizer_id: initial?.organizer_id ?? "",
     venue_name: initial?.venue_name ?? "",
@@ -197,6 +198,15 @@ function Editor({ initial }: { initial?: TicketEvent }) {
                     onChange={(e) => update("title", e.target.value)}
                     required
                     maxLength={200}
+                  />
+                </label>
+                <label className="span-2">
+                  Imagen de portada (URL o ruta local)
+                  <input
+                    value={fields.image_url}
+                    placeholder="/images/events/rock-sinfonico.jpg o https://..."
+                    onChange={(e) => update("image_url", e.target.value)}
+                    maxLength={500}
                   />
                 </label>
                 <label>

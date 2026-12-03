@@ -19,6 +19,46 @@ class GatewayTest extends TestCase {
         $this->travel(3601)->seconds();
         $this->withToken($token)->getJson('/api/v1/auth/me')->assertUnauthorized();
     }
+    public function test_register_creates_user_auto_logs_in_and_rejects_duplicate_email(): void {
+        $this->postJson('/api/v1/auth/register', [
+            'name' => 'A',
+            'email' => 'not-an-email',
+            'password' => 'short',
+            'password_confirmation' => 'different',
+        ])->assertUnprocessable();
+
+        $res = $this->postJson('/api/v1/auth/register', [
+            'name' => 'María Gómez',
+            'email' => 'Maria.Gomez@Ticketing.Test',
+            'password' => 'secreto123',
+            'password_confirmation' => 'secreto123',
+            'role' => 'ADMIN',
+        ])->assertCreated()
+            ->assertJsonPath('token_type', 'Bearer')
+            ->assertJsonPath('user.name', 'María Gómez')
+            ->assertJsonPath('user.email', 'maria.gomez@ticketing.test')
+            ->assertJsonPath('user.role', 'USER');
+
+        $token = $res->json('token');
+        $this->assertNotEmpty($token);
+
+        $this->withToken($token)->getJson('/api/v1/auth/me')
+            ->assertOk()
+            ->assertJsonPath('email', 'maria.gomez@ticketing.test')
+            ->assertJsonPath('role', 'USER');
+
+        $this->postJson('/api/v1/auth/login', [
+            'email' => 'maria.gomez@ticketing.test',
+            'password' => 'secreto123',
+        ])->assertOk()->assertJsonPath('user.role', 'USER');
+
+        $this->postJson('/api/v1/auth/register', [
+            'name' => 'Otra María',
+            'email' => 'maria.gomez@ticketing.test',
+            'password' => 'secreto123',
+            'password_confirmation' => 'secreto123',
+        ])->assertStatus(409);
+    }
     public function test_internal_routes_are_never_proxied(): void {
         $this->getJson('/api/v1/internal/bookings/'.Str::uuid())->assertForbidden();
         $this->withToken($this->login())->postJson('/api/v1/internal/seats/reserve')->assertForbidden();

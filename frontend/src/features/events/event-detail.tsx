@@ -277,7 +277,7 @@ function Detail({ id }: { id: string }) {
             )}
             <p className="small muted">
               <ShieldCheck size={15} />
-              Al reservar tendrás 10 minutos para completar tu pago simulado.
+              Al reservar tendrás 10 minutos para completar tu compra.
             </p>
           </aside>
         </div>
