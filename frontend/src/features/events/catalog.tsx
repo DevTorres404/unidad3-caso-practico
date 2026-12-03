@@ -7,6 +7,8 @@ import {
   Trophy,
   Drama,
   CalendarDays,
+  Sparkles,
+  Ticket,
 } from "lucide-react";
 import { useResource } from "@/lib/hooks";
 import type { Category, Page, TicketEvent } from "@/lib/models";
@@ -34,68 +36,98 @@ export function Catalog() {
   return (
     <main>
       <section className="catalog-hero">
-        <div className="container">
-          <span className="eyebrow">
-            <span className="live-dot" />
-            ENCUENTRA TU PRÓXIMO PLAN
-          </span>
-          <h1>
-            Descubre algo
-            <br />
-            <span>que quieras vivir.</span>
-          </h1>
-          <p>
-            Conciertos, deportes y espectáculos. Un lugar para cada emoción.
-          </p>
-          <form className="search-bar" onSubmit={submit}>
-            <Search size={21} aria-hidden />
-            <label className="sr-only" htmlFor="busqueda">
-              Buscar eventos o recintos
-            </label>
-            <input
-              id="busqueda"
-              type="search"
-              placeholder="¿Qué te gustaría vivir?"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-            <Button type="submit" size="lg">
-              Buscar
-              <ArrowRight size={17} />
-            </Button>
-          </form>
-          <div className="category-buttons" aria-label="Categorías">
-            <button
-              type="button"
-              aria-pressed={!category}
-              className={!category ? "selected" : ""}
-              onClick={() => {
-                setCategory("");
-                setPage(1);
-              }}
-            >
-              <CalendarDays />
-              Todos los eventos
-            </button>
-            {Object.entries(categories).map(([value, label]) => {
-              const Icon = icons[value as Category];
-              return (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={category === value}
-                  className={category === value ? "selected" : ""}
-                  onClick={() => {
-                    setCategory(value as Category);
-                    setPage(1);
-                  }}
-                >
-                  <Icon />
-                  {label}
-                </button>
-              );
-            })}
+        <div className="container catalog-hero-grid">
+          <div className="catalog-hero-copy">
+            <span className="eyebrow">
+              <span className="live-dot" />
+              ENCUENTRA TU PRÓXIMO PLAN
+            </span>
+            <h1>
+              Descubre algo
+              <br />
+              <span>que quieras vivir.</span>
+            </h1>
+            <p>
+              Conciertos, deportes y espectáculos. Un lugar para cada emoción.
+            </p>
+            <form className="search-bar" onSubmit={submit}>
+              <Search size={21} aria-hidden />
+              <label className="sr-only" htmlFor="busqueda">
+                Buscar eventos o recintos
+              </label>
+              <input
+                id="busqueda"
+                type="search"
+                placeholder="¿Qué te gustaría vivir?"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+              <Button type="submit" size="lg">
+                Buscar
+                <ArrowRight size={17} />
+              </Button>
+            </form>
+            <div className="category-buttons" aria-label="Categorías">
+              <button
+                type="button"
+                aria-pressed={!category}
+                className={!category ? "selected" : ""}
+                onClick={() => {
+                  setCategory("");
+                  setPage(1);
+                }}
+              >
+                <CalendarDays />
+                Todos los eventos
+              </button>
+              {Object.entries(categories).map(([value, label]) => {
+                const Icon = icons[value as Category];
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={category === value}
+                    className={category === value ? "selected" : ""}
+                    onClick={() => {
+                      setCategory(value as Category);
+                      setPage(1);
+                    }}
+                  >
+                    <Icon />
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="catalog-hero-note">
+              <Ticket size={15} aria-hidden="true" /> Tu evento. Tu lugar. Tu
+              momento.
+            </p>
           </div>
+          <aside className="catalog-visual" aria-label="Experiencias Butaca">
+            <span className="auth-visual-tag">
+              <Sparkles size={15} aria-hidden="true" /> SAL DE LA RUTINA
+            </span>
+            <div className="catalog-visual-heading">
+              <p>
+                Haz espacio
+                <br />
+                para <em>vivir.</em>
+              </p>
+              <span>El mejor plan es el que se convierte en recuerdo.</span>
+            </div>
+            <div className="catalog-visual-ticket">
+              <Ticket size={27} strokeWidth={1.4} aria-hidden="true" />
+              <div>
+                <span>ESTA ES TU INVITACIÓN</span>
+                <strong>A estar ahí.</strong>
+              </div>
+              <Sparkles size={22} aria-hidden="true" />
+            </div>
+            <span className="catalog-visual-caption">
+              Música · Emoción · Primera fila
+            </span>
+          </aside>
         </div>
       </section>
       <section className="catalog-results page-section">

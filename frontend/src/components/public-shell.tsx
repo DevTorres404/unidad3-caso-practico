@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { LogOut, UserRound, ShieldCheck } from "lucide-react";
 import { useSession } from "@/lib/hooks";
 import { saveSession } from "@/lib/session";
@@ -7,6 +8,17 @@ import { Button } from "./ui/button";
 import { BrandLogo } from "./brand-logo";
 export function PublicShell({ children }: { children: React.ReactNode }) {
   const session = useSession();
+  const pathname = usePathname();
+  if (pathname === "/ingresar" || pathname === "/registro") {
+    return (
+      <div className="auth-site">
+        <a className="skip-link" href="#contenido">
+          Saltar al contenido
+        </a>
+        <div id="contenido">{children}</div>
+      </div>
+    );
+  }
   return (
     <div className="public-site">
       <a className="skip-link" href="#contenido">
@@ -21,8 +33,26 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
             </span>
           </Link>
           <nav aria-label="Navegación principal">
-            <Link href="/">Eventos</Link>
-            <Link href="/mis-reservas">Mis reservas</Link>
+            <Link
+              href="/"
+              aria-current={
+                pathname === "/" || pathname.startsWith("/eventos")
+                  ? "page"
+                  : undefined
+              }
+            >
+              Eventos
+            </Link>
+            <Link
+              href="/mis-reservas"
+              aria-current={
+                pathname === "/mis-reservas" || pathname.startsWith("/reservas")
+                  ? "page"
+                  : undefined
+              }
+            >
+              Mis reservas
+            </Link>
             {session?.user.role === "ADMIN" && (
               <Link href="/admin">
                 <ShieldCheck size={16} />

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1400" viewBox="0 0 1000 1400" fill="none">
+  <defs>
+    <linearGradient id="base" x1="0" y1="0" x2="1000" y2="1400" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#cee9f4"/><stop offset=".38" stop-color="#719ae7"/><stop offset=".7" stop-color="#4d6bdf"/><stop offset="1" stop-color="#202e9e"/>
+    </linearGradient>
+    <linearGradient id="pink" x1="0" y1="80" x2="920" y2="1080" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#f3d5ee"/><stop offset=".38" stop-color="#b4d2f3"/><stop offset=".62" stop-color="#c19bdb"/><stop offset="1" stop-color="#6a79dc"/>
+    </linearGradient>
+    <linearGradient id="blue" x1="230" y1="300" x2="810" y2="1200" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#c9e7ff"/><stop offset=".28" stop-color="#548be7"/><stop offset=".58" stop-color="#234dd6"/><stop offset=".82" stop-color="#6b9af3"/><stop offset="1" stop-color="#b3ccf6"/>
+    </linearGradient>
+    <linearGradient id="light" x1="100" y1="0" x2="800" y2="1400" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff" stop-opacity=".8"/><stop offset=".5" stop-color="#f4ceec" stop-opacity=".45"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="soft"><feGaussianBlur stdDeviation="18"/></filter>
+    <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".7" numOctaves="3" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter>
+  </defs>
+  <path fill="url(#base)" d="M0 0h1000v1400H0z"/>
+  <path fill="url(#pink)" d="M-150-100H970C860 180 320 180 360 420S980 460 1140 710V1500H-100C310 1170 690 1000 430 760S-110 500-150-100Z"/>
+  <path fill="url(#blue)" d="M1140 0C850 200 200 230 190 610S900 860 820 1100 380 1300 190 1500H-150C-10 1200 530 1030 500 840S-50 700 70 380 780 220 960-90Z"/>
+  <path stroke="url(#light)" stroke-width="55" filter="url(#soft)" d="M1070 60C780 310 200 290 235 620s700 160 540 510-500 180-620 400"/>
+  <path stroke="#e9c9ed" stroke-opacity=".6" stroke-width="6" d="M1030 70C730 330 190 280 215 610s680 200 570 520-450 160-610 360"/>
+  <path stroke="#eff9ff" stroke-opacity=".6" stroke-width="2" d="M1040 90C740 350 210 300 235 620s670 200 570 510-450 170-600 360"/>
+  <path stroke="#214bb8" stroke-opacity=".4" stroke-width="12" d="M1110 120C780 380 310 340 300 620s670 150 530 560"/>
+  <path stroke="#c8e6ff" stroke-opacity=".8" stroke-width="3" d="M1110 132C780 392 325 350 314 625s670 150 530 560"/>
+  <path fill="url(#light)" fill-opacity=".6" d="M-60 30C190 150 300 90 480-80H-60Z"/>
+  <path fill="#fff" opacity=".07" filter="url(#grain)" d="M0 0h1000v1400H0z"/>
+</svg>

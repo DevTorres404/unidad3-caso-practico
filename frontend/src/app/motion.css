@@ -1,0 +1,312 @@
+/* Keep motion optional and use transforms/opacity for animated movement. */
+.catalog-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 15% 10%, #edf3ff, transparent 55%),
+    radial-gradient(ellipse at 90% 70%, #f3eeff, transparent 50%), #fff;
+}
+
+.catalog-hero::before,
+.catalog-hero::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  width: clamp(180px, 28vw, 360px);
+  aspect-ratio: 1;
+  border: 1px solid #0a56ea12;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 35px #0a56ea04,
+    0 0 0 70px #0a56ea03;
+}
+
+.catalog-hero::before {
+  top: -160px;
+  right: -70px;
+}
+
+.catalog-hero::after {
+  bottom: -230px;
+  left: -130px;
+}
+
+.search-bar:focus-within {
+  border-color: #8db4ff;
+  box-shadow:
+    0 0 0 4px #0a56ea0c,
+    0 12px 32px #162a4a0c;
+}
+
+.event-card:focus-within {
+  border-color: #8db4ff;
+  box-shadow: 0 12px 32px #23365718;
+}
+
+@keyframes butaca-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes butaca-arrive {
+  from {
+    opacity: 0;
+    translate: 0 16px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+@keyframes butaca-orbit {
+  from {
+    opacity: 0;
+    transform: translate(24px, -18px) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
+  }
+}
+
+@keyframes butaca-pop {
+  0% {
+    scale: 0.9;
+  }
+  65% {
+    scale: 1.08;
+  }
+  100% {
+    scale: 1;
+  }
+}
+
+@keyframes butaca-signal {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 #0a56ea00;
+  }
+  45% {
+    box-shadow: 0 0 0 7px #0a56ea16;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .motion-page {
+    animation: butaca-fade 240ms ease-out;
+  }
+
+  .catalog-hero::before,
+  .catalog-hero::after {
+    animation: butaca-orbit 1500ms ease-out both;
+  }
+
+  .catalog-hero::after {
+    animation-delay: 100ms;
+  }
+
+  .catalog-hero .eyebrow,
+  .catalog-hero h1,
+  .catalog-hero > .container > p,
+  .catalog-hero .search-bar,
+  .catalog-hero .category-buttons {
+    animation: butaca-arrive 600ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+
+  .catalog-hero h1 {
+    animation-delay: 60ms;
+  }
+  .catalog-hero > .container > p {
+    animation-delay: 120ms;
+  }
+  .catalog-hero .search-bar {
+    animation-delay: 180ms;
+  }
+  .catalog-hero .category-buttons {
+    animation-delay: 240ms;
+  }
+  .live-dot {
+    animation: butaca-signal 1400ms ease-out 2;
+  }
+
+  .event-card,
+  .booking-list-item,
+  .digital-ticket,
+  .admin-metrics > *,
+  .form-card,
+  .event-hero-grid > *,
+  .section-heading {
+    animation: butaca-arrive 480ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+
+  :is(.event-grid, .booking-list, .tickets-grid, .admin-metrics)
+    > :nth-child(3n + 2) {
+    animation-delay: 65ms;
+  }
+
+  :is(.event-grid, .booking-list, .tickets-grid, .admin-metrics)
+    > :nth-child(3n + 3) {
+    animation-delay: 130ms;
+  }
+
+  .event-hero-grid > :last-child {
+    animation-delay: 100ms;
+  }
+
+  .notice,
+  .error-panel,
+  .empty-state {
+    animation: butaca-arrive 260ms ease-out;
+  }
+
+  .search-bar,
+  .category-buttons button,
+  .section-tabs button,
+  .seat,
+  .button-link,
+  [data-slot="button"],
+  .admin-sidebar nav a,
+  .admin-table tbody tr,
+  .admin-metrics > *,
+  .booking-list-item {
+    transition:
+      background-color 180ms ease,
+      border-color 180ms ease,
+      box-shadow 220ms ease,
+      translate 220ms ease,
+      scale 180ms ease;
+  }
+
+  .event-card {
+    transition:
+      transform 250ms ease,
+      box-shadow 250ms ease,
+      border-color 180ms ease;
+  }
+
+  .event-card-action svg,
+  .button-link svg,
+  .back-link svg,
+  .search-bar button svg {
+    transition: translate 180ms ease;
+  }
+
+  .event-card:focus-within .event-art-img {
+    transform: scale(1.04);
+  }
+
+  .category-buttons button.selected,
+  .seat.selected {
+    animation: butaca-pop 240ms ease-out;
+  }
+
+  :is(
+      .button-link,
+      [data-slot="button"],
+      .category-buttons button,
+      .section-tabs button,
+      .seat
+    ):not(:disabled):not([aria-disabled="true"]):active {
+    scale: 0.97;
+    translate: 0 1px;
+  }
+
+  .site-header nav a {
+    position: relative;
+  }
+
+  .site-header nav a::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -6px;
+    height: 2px;
+    background: var(--primary);
+    border-radius: 2px;
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 220ms ease;
+  }
+
+  .site-header nav a:focus-visible::after {
+    transform: scaleX(1);
+  }
+
+  [data-slot="dialog-overlay"] {
+    transition: opacity 180ms ease;
+  }
+
+  [data-slot="dialog-content"] {
+    transition:
+      opacity 180ms ease,
+      scale 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  [data-slot="dialog-overlay"][data-starting-style],
+  [data-slot="dialog-overlay"][data-ending-style] {
+    opacity: 0;
+  }
+
+  [data-slot="dialog-content"][data-starting-style],
+  [data-slot="dialog-content"][data-ending-style] {
+    opacity: 0;
+    scale: 0.96;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .event-card:hover {
+      transform: translateY(-6px);
+      box-shadow: 0 18px 40px #2336571c;
+    }
+    .event-card:hover .event-card-action svg,
+    .button-link:hover svg,
+    .search-bar button:hover svg {
+      translate: 3px 0;
+    }
+    .back-link:hover svg {
+      translate: -3px 0;
+    }
+    .site-header nav a:hover::after {
+      transform: scaleX(1);
+    }
+    .button-link:hover,
+    [data-slot="button"]:not(:disabled):not([aria-disabled="true"]):hover,
+    .category-buttons button:hover,
+    .section-tabs button:hover {
+      translate: 0 -2px;
+    }
+    .seat:not(:disabled):hover {
+      translate: 0 -2px;
+      box-shadow: 0 4px 8px #0a56ea20;
+    }
+    .admin-metrics > *:hover,
+    .booking-list-item:hover {
+      translate: 0 -3px;
+      box-shadow: 0 10px 24px #2336570c;
+    }
+    .admin-sidebar nav a:hover {
+      translate: 3px 0;
+    }
+    .admin-table tbody tr:hover {
+      background-color: #f5f8ff;
+    }
+  }
+}
+
+@media print {
+  .motion-page,
+  .motion-page * {
+    animation: none !important;
+    transition: none !important;
+    translate: none !important;
+    scale: none !important;
+  }
+}

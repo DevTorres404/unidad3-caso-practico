@@ -2,18 +2,26 @@
 import { useState, useRef, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowRight, ShieldCheck } from "lucide-react";
+import {
+  ArrowRight,
+  Eye,
+  EyeOff,
+  LockKeyhole,
+  Mail,
+  LoaderCircle,
+} from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import type { User } from "@/lib/models";
 import { saveSession } from "@/lib/session";
 import { safeReturnPath } from "@/lib/rules";
 import { Button } from "@/components/ui/button";
 import { ErrorPanel } from "@/components/feedback";
-import { BrandLogo } from "@/components/brand-logo";
+import { AuthFrame } from "./auth-frame";
 export function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<unknown>();
   const submitting = useRef(false);
   const router = useRouter();
@@ -52,65 +60,94 @@ export function Login() {
     }
   }
   return (
-    <main className="container login-grid page-section">
-      <section className="login-story">
-        <BrandLogo size={46} />
-        <span className="eyebrow">TU PRÓXIMA EXPERIENCIA</span>
-        <h1>
-          Hay momentos que
+    <AuthFrame
+      eyebrow="TU LUGAR ESTÁ AQUÍ"
+      title={
+        <>
+          Qué bueno
           <br />
-          se viven en primera fila.
-        </h1>
-        <p>
-          Accede a tus reservas y encuentra las entradas para tu próximo plan.
-        </p>
-        <div className="trust-line">
-          <ShieldCheck size={20} />
-          Tu lugar, siempre a mano.
-        </div>
-      </section>
-      <section className="form-card">
-        <span className="eyebrow">BIENVENIDO A BUTACA</span>
-        <h2>Inicia sesión</h2>
-        <p className="muted">
-          Ingresa con tu correo electrónico y contraseña para continuar.
-        </p>
-        <form onSubmit={submit}>
-          <label>
-            Correo electrónico
+          volver a verte.
+        </>
+      }
+      intro="Inicia sesión y sigue donde empieza tu próximo gran momento."
+    >
+      <form onSubmit={submit} className="auth-login-form" aria-busy={busy}>
+        <div className="auth-field">
+          <label htmlFor="login-email">Correo electrónico</label>
+          <div className="auth-input-wrap">
+            <Mail size={18} aria-hidden="true" />
             <input
+              id="login-email"
               type="email"
               value={email}
               placeholder="nombre@correo.com"
               onChange={(e) => setEmail(e.target.value)}
               autoComplete="username"
               required
+              disabled={busy}
             />
-          </label>
-          <label>
-            Contraseña
+          </div>
+        </div>
+        <div className="auth-field">
+          <label htmlFor="login-password">Contraseña</label>
+          <div className="auth-input-wrap">
+            <LockKeyhole size={18} aria-hidden="true" />
             <input
-              type="password"
+              id="login-password"
+              type={showPassword ? "text" : "password"}
               value={password}
-              placeholder="••••••••"
+              placeholder="Tu contraseña"
               onChange={(e) => setPassword(e.target.value)}
               autoComplete="current-password"
               required
+              disabled={busy}
             />
-          </label>
-          <ErrorPanel error={error} />
-          <Button className="wide" type="submit" size="lg" disabled={busy}>
-            {busy ? "Ingresando…" : "Iniciar sesión"}
-            <ArrowRight size={18} />
-          </Button>
-        </form>
-        <p className="muted" style={{ marginTop: "1rem", textAlign: "center" }}>
-          ¿No tienes cuenta?{" "}
-          <Link href={registerHref} style={{ textDecoration: "underline" }}>
-            Crear cuenta
-          </Link>
-        </p>
-      </section>
-    </main>
+            <button
+              type="button"
+              className="auth-password-toggle"
+              onClick={() => setShowPassword((show) => !show)}
+              aria-label={
+                showPassword ? "Ocultar contraseña" : "Mostrar contraseña"
+              }
+              aria-pressed={showPassword}
+              aria-controls="login-password"
+              disabled={busy}
+            >
+              {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+            </button>
+          </div>
+        </div>
+        <ErrorPanel error={error} />
+        <Button
+          className="auth-submit wide"
+          type="submit"
+          size="lg"
+          disabled={busy}
+        >
+          {busy ? "Ingresando." : "Iniciar sesión"}
+          {busy ? (
+            <LoaderCircle
+              size={18}
+              className="animate-spin"
+              aria-hidden="true"
+            />
+          ) : (
+            <ArrowRight size={18} aria-hidden="true" />
+          )}
+        </Button>
+      </form>
+
+      <div className="auth-divider">
+        <span />
+        Tu próxima experiencia te espera
+        <span />
+      </div>
+      <p className="auth-signup">
+        ¿Todavía no tienes cuenta?{" "}
+        <Link href={registerHref}>
+          Crear cuenta <ArrowRight size={14} />
+        </Link>
+      </p>
+    </AuthFrame>
   );
 }
