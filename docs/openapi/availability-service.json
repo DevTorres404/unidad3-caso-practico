@@ -1,0 +1,395 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Butaca · availability-service",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "paths": {
+    "/api/v1/events/{eventId}/seats": {
+      "get": {
+        "summary": "Consultar asientos",
+        "operationId": "availability_service_0",
+        "security": [],
+        "parameters": [
+          {
+            "name": "eventId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "AVAILABLE",
+                "RESERVED",
+                "SOLD"
+              ]
+            }
+          },
+          {
+            "name": "section_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta"
+          },
+          "401": {
+            "description": "Error RFC 7807"
+          },
+          "403": {
+            "description": "Error RFC 7807"
+          },
+          "404": {
+            "description": "Error RFC 7807"
+          },
+          "409": {
+            "description": "Error RFC 7807"
+          },
+          "422": {
+            "description": "Error RFC 7807"
+          },
+          "503": {
+            "description": "Error RFC 7807"
+          }
+        }
+      }
+    },
+    "/api/v1/events/{eventId}/availability/summary": {
+      "get": {
+        "summary": "Resumen de disponibilidad",
+        "operationId": "availability_service_1",
+        "security": [],
+        "parameters": [
+          {
+            "name": "eventId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta"
+          },
+          "401": {
+            "description": "Error RFC 7807"
+          },
+          "403": {
+            "description": "Error RFC 7807"
+          },
+          "404": {
+            "description": "Error RFC 7807"
+          },
+          "409": {
+            "description": "Error RFC 7807"
+          },
+          "422": {
+            "description": "Error RFC 7807"
+          },
+          "503": {
+            "description": "Error RFC 7807"
+          }
+        }
+      }
+    },
+    "/api/v1/internal/seats/reserve": {
+      "post": {
+        "summary": "Bloquear asientos de forma atómica",
+        "operationId": "availability_service_2",
+        "security": [
+          {
+            "internalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta"
+          },
+          "401": {
+            "description": "Error RFC 7807"
+          },
+          "403": {
+            "description": "Error RFC 7807"
+          },
+          "404": {
+            "description": "Error RFC 7807"
+          },
+          "409": {
+            "description": "Error RFC 7807"
+          },
+          "422": {
+            "description": "Error RFC 7807"
+          },
+          "503": {
+            "description": "Error RFC 7807"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "event_id",
+                  "booking_id",
+                  "user_id",
+                  "seat_ids",
+                  "expires_at"
+                ],
+                "properties": {
+                  "event_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "booking_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "user_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "seat_ids": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 10,
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  },
+                  "expires_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/internal/seats/confirm": {
+      "post": {
+        "summary": "Confirmar asientos",
+        "operationId": "availability_service_3",
+        "security": [
+          {
+            "internalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta"
+          },
+          "401": {
+            "description": "Error RFC 7807"
+          },
+          "403": {
+            "description": "Error RFC 7807"
+          },
+          "404": {
+            "description": "Error RFC 7807"
+          },
+          "409": {
+            "description": "Error RFC 7807"
+          },
+          "422": {
+            "description": "Error RFC 7807"
+          },
+          "503": {
+            "description": "Error RFC 7807"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "booking_id",
+                  "seat_ids",
+                  "confirmed_at"
+                ],
+                "properties": {
+                  "booking_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "seat_ids": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 10,
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  },
+                  "confirmed_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/internal/seats/release": {
+      "post": {
+        "summary": "Liberar asientos",
+        "operationId": "availability_service_4",
+        "security": [
+          {
+            "internalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta"
+          },
+          "401": {
+            "description": "Error RFC 7807"
+          },
+          "403": {
+            "description": "Error RFC 7807"
+          },
+          "404": {
+            "description": "Error RFC 7807"
+          },
+          "409": {
+            "description": "Error RFC 7807"
+          },
+          "422": {
+            "description": "Error RFC 7807"
+          },
+          "503": {
+            "description": "Error RFC 7807"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "booking_id",
+                  "seat_ids",
+                  "reason"
+                ],
+                "properties": {
+                  "booking_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "seat_ids": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 10,
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  },
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "BOOKING_CANCELLED",
+                      "BOOKING_EXPIRED",
+                      "PAYMENT_REJECTED",
+                      "COMPENSATION",
+                      "EVENT_CANCELLED"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer"
+      },
+      "internalToken": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Internal-Service-Token"
+      }
+    }
+  }
+}

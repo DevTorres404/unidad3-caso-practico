@@ -1,0 +1,289 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Butaca · payments-service",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "paths": {
+    "/api/v1/payments": {
+      "post": {
+        "summary": "Registrar pago simulado (rechazo también devuelve 201)",
+        "operationId": "payments_service_0",
+        "security": [],
+        "parameters": [
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "example": "intent-001"
+          },
+          {
+            "name": "X-User-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-User-Role",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "USER",
+                "ADMIN"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta"
+          },
+          "201": {
+            "description": "Respuesta correcta"
+          },
+          "400": {
+            "description": "Error RFC 7807"
+          },
+          "401": {
+            "description": "Error RFC 7807"
+          },
+          "403": {
+            "description": "Error RFC 7807"
+          },
+          "404": {
+            "description": "Error RFC 7807"
+          },
+          "409": {
+            "description": "Error RFC 7807"
+          },
+          "422": {
+            "description": "Error RFC 7807"
+          },
+          "503": {
+            "description": "Error RFC 7807"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "booking_id",
+                  "amount_cents",
+                  "currency",
+                  "payment_method"
+                ],
+                "properties": {
+                  "booking_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "amount_cents": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "currency": {
+                    "type": "string",
+                    "enum": [
+                      "USD"
+                    ]
+                  },
+                  "payment_method": {
+                    "type": "string",
+                    "enum": [
+                      "SIMULATED_CARD",
+                      "SIMULATED_WALLET",
+                      "SIMULATED_TRANSFER"
+                    ]
+                  },
+                  "simulation_mode": {
+                    "type": "string",
+                    "enum": [
+                      "AUTO",
+                      "APPROVE",
+                      "REJECT"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/payments/{paymentId}": {
+      "get": {
+        "summary": "Detalle de pago",
+        "operationId": "payments_service_1",
+        "security": [],
+        "parameters": [
+          {
+            "name": "paymentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-User-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-User-Role",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "USER",
+                "ADMIN"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta"
+          },
+          "401": {
+            "description": "Error RFC 7807"
+          },
+          "403": {
+            "description": "Error RFC 7807"
+          },
+          "404": {
+            "description": "Error RFC 7807"
+          },
+          "409": {
+            "description": "Error RFC 7807"
+          },
+          "422": {
+            "description": "Error RFC 7807"
+          },
+          "503": {
+            "description": "Error RFC 7807"
+          }
+        }
+      }
+    },
+    "/api/v1/bookings/{bookingId}/payments": {
+      "get": {
+        "summary": "Historial de pagos de la reserva",
+        "operationId": "payments_service_2",
+        "security": [],
+        "parameters": [
+          {
+            "name": "bookingId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-User-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-User-Role",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "USER",
+                "ADMIN"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta"
+          },
+          "401": {
+            "description": "Error RFC 7807"
+          },
+          "403": {
+            "description": "Error RFC 7807"
+          },
+          "404": {
+            "description": "Error RFC 7807"
+          },
+          "409": {
+            "description": "Error RFC 7807"
+          },
+          "422": {
+            "description": "Error RFC 7807"
+          },
+          "503": {
+            "description": "Error RFC 7807"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer"
+      },
+      "internalToken": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Internal-Service-Token"
+      }
+    }
+  }
+}

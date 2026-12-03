@@ -1,0 +1,45 @@
+# Environment & secrets (keep *.env.example tracked)
+.env
+.env.*
+!.env.example
+services/*/.env
+services/*/.env.*
+!services/*/.env.example
+frontend/.env
+frontend/.env.*
+!frontend/.env.example
+
+# PHP / Laravel dependencies, caches, logs & local sqlite
+vendor/
+services/*/vendor/
+services/*/bootstrap/cache/*.php
+!services/*/bootstrap/cache/.gitignore
+services/*/storage/logs/*
+!services/*/storage/logs/.gitignore
+services/*/storage/framework/cache/*
+!services/*/storage/framework/cache/.gitignore
+services/*/storage/framework/sessions/*
+!services/*/storage/framework/sessions/.gitignore
+services/*/storage/framework/views/*
+!services/*/storage/framework/views/.gitignore
+services/*/database/*.sqlite
+.phpunit.result.cache
+
+# Node / Next.js / Playwright
+node_modules/
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/dist/
+frontend/playwright-report/
+frontend/test-results/
+*.tsbuildinfo
+
+# Third-party reference template clones (documented in mouckup/README.md)
+mouckup/react-ticketing-website-template/
+mouckup/shadcn-dashboard-landing-template/
+
+# Logs & OS artifacts
+*.log
+.DS_Store
+Thumbs.db

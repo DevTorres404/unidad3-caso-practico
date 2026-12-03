@@ -1,0 +1,1499 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Butaca · api-gateway",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "paths": {
+    "/api/v1/auth/login": {
+      "post": {
+        "summary": "Acceso con usuarios de prueba (contraseña: password)",
+        "operationId": "api_gateway_0",
+        "security": [],
+        "parameters": [
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta"
+          },
+          "401": {
+            "description": "Error RFC 7807"
+          },
+          "403": {
+            "description": "Error RFC 7807"
+          },
+          "404": {
+            "description": "Error RFC 7807"
+          },
+          "409": {
+            "description": "Error RFC 7807"
+          },
+          "422": {
+            "description": "Error RFC 7807"
+          },
+          "503": {
+            "description": "Error RFC 7807"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "email",
+                  "password"
+                ],
+                "properties": {
+                  "email": {
+                    "type": "string"
+                  },
+                  "password": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/me": {
+      "get": {
+        "summary": "Usuario autenticado",
+        "operationId": "api_gateway_1",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta"
+          },
+          "401": {
+            "description": "Error RFC 7807"
+          },
+          "403": {
+            "description": "Error RFC 7807"
+          },
+          "404": {
+            "description": "Error RFC 7807"
+          },
+          "409": {
+            "description": "Error RFC 7807"
+          },
+          "422": {
+            "description": "Error RFC 7807"
+          },
+          "503": {
+            "description": "Error RFC 7807"
+          }
+        }
+      }
+    },
+    "/api/v1/events": {
+      "get": {
+        "summary": "Catálogo de eventos",
+        "operationId": "api_gateway_2",
+        "security": [],
+        "parameters": [
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "CONCERT",
+                "SPORTS",
+                "SHOW"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta"
+          },
+          "401": {
+            "description": "Error RFC 7807"
+          },
+          "403": {
+            "description": "Error RFC 7807"
+          },
+          "404": {
+            "description": "Error RFC 7807"
+          },
+          "409": {
+            "description": "Error RFC 7807"
+          },
+          "422": {
+            "description": "Error RFC 7807"
+          },
+          "503": {
+            "description": "Error RFC 7807"
+          }
+        }
+      },
+      "post": {
+        "summary": "Crear evento (ADMIN en gateway)",
+        "operationId": "api_gateway_3",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Respuesta correcta"
+          },
+          "401": {
+            "description": "Error RFC 7807"
+          },
+          "403": {
+            "description": "Error RFC 7807"
+          },
+          "404": {
+            "description": "Error RFC 7807"
+          },
+          "409": {
+            "description": "Error RFC 7807"
+          },
+          "422": {
+            "description": "Error RFC 7807"
+          },
+          "503": {
+            "description": "Error RFC 7807"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "organizer_id",
+                  "title",
+                  "category",
+                  "venue_name",
+                  "venue_address",
+                  "starts_at",
+                  "ends_at"
+                ],
+                "properties": {
+                  "organizer_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "category": {
+                    "type": "string",
+                    "enum": [
+                      "CONCERT",
+                      "SPORTS",
+                      "SHOW"
+                    ]
+                  },
+                  "venue_name": {
+                    "type": "string"
+                  },
+                  "venue_address": {
+                    "type": "string"
+                  },
+                  "starts_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "ends_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/events/{eventId}": {
+      "get": {
+        "summary": "Detalle de evento",
+        "operationId": "api_gateway_4",
+        "security": [],
+        "parameters": [
+          {
+            "name": "eventId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta"
+          },
+          "401": {
+            "description": "Error RFC 7807"
+          },
+          "403": {
+            "description": "Error RFC 7807"
+          },
+          "404": {
+            "description": "Error RFC 7807"
+          },
+          "409": {
+            "description": "Error RFC 7807"
+          },
+          "422": {
+            "description": "Error RFC 7807"
+          },
+          "503": {
+            "description": "Error RFC 7807"
+          }
+        }
+      },
+      "put": {
+        "summary": "Actualizar evento (ADMIN en gateway)",
+        "operationId": "api_gateway_5",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "eventId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta"
+          },
+          "401": {
+            "description": "Error RFC 7807"
+          },
+          "403": {
+            "description": "Error RFC 7807"
+          },
+          "404": {
+            "description": "Error RFC 7807"
+          },
+          "409": {
+            "description": "Error RFC 7807"
+          },
+          "422": {
+            "description": "Error RFC 7807"
+          },
+          "503": {
+            "description": "Error RFC 7807"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [],
+                "properties": {
+                  "title": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "category": {
+                    "type": "string",
+                    "enum": [
+                      "CONCERT",
+                      "SPORTS",
+                      "SHOW"
+                    ]
+                  },
+                  "venue_name": {
+                    "type": "string"
+                  },
+                  "venue_address": {
+                    "type": "string"
+                  },
+                  "starts_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "ends_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "DRAFT",
+                      "PUBLISHED",
+                      "CANCELLED",
+                      "COMPLETED"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Eliminar o cancelar evento (ADMIN en gateway)",
+        "operationId": "api_gateway_6",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "eventId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta"
+          },
+          "204": {
+            "description": "Respuesta correcta"
+          },
+          "401": {
+            "description": "Error RFC 7807"
+          },
+          "403": {
+            "description": "Error RFC 7807"
+          },
+          "404": {
+            "description": "Error RFC 7807"
+          },
+          "409": {
+            "description": "Error RFC 7807"
+          },
+          "422": {
+            "description": "Error RFC 7807"
+          },
+          "503": {
+            "description": "Error RFC 7807"
+          }
+        }
+      }
+    },
+    "/api/v1/events/{eventId}/sections": {
+      "get": {
+        "summary": "Localidades del evento",
+        "operationId": "api_gateway_7",
+        "security": [],
+        "parameters": [
+          {
+            "name": "eventId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta"
+          },
+          "401": {
+            "description": "Error RFC 7807"
+          },
+          "403": {
+            "description": "Error RFC 7807"
+          },
+          "404": {
+            "description": "Error RFC 7807"
+          },
+          "409": {
+            "description": "Error RFC 7807"
+          },
+          "422": {
+            "description": "Error RFC 7807"
+          },
+          "503": {
+            "description": "Error RFC 7807"
+          }
+        }
+      },
+      "post": {
+        "summary": "Crear localidad (ADMIN en gateway)",
+        "operationId": "api_gateway_8",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "eventId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Respuesta correcta"
+          },
+          "401": {
+            "description": "Error RFC 7807"
+          },
+          "403": {
+            "description": "Error RFC 7807"
+          },
+          "404": {
+            "description": "Error RFC 7807"
+          },
+          "409": {
+            "description": "Error RFC 7807"
+          },
+          "422": {
+            "description": "Error RFC 7807"
+          },
+          "503": {
+            "description": "Error RFC 7807"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "category",
+                  "price_cents",
+                  "rows_count",
+                  "seats_per_row"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "category": {
+                    "type": "string",
+                    "enum": [
+                      "VIP",
+                      "GENERAL",
+                      "TRIBUNA"
+                    ]
+                  },
+                  "price_cents": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "currency": {
+                    "type": "string"
+                  },
+                  "rows_count": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "seats_per_row": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/events/{eventId}/sections/{sectionId}": {
+      "put": {
+        "summary": "Actualizar localidad (ADMIN en gateway)",
+        "operationId": "api_gateway_9",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "eventId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "sectionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta"
+          },
+          "401": {
+            "description": "Error RFC 7807"
+          },
+          "403": {
+            "description": "Error RFC 7807"
+          },
+          "404": {
+            "description": "Error RFC 7807"
+          },
+          "409": {
+            "description": "Error RFC 7807"
+          },
+          "422": {
+            "description": "Error RFC 7807"
+          },
+          "503": {
+            "description": "Error RFC 7807"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "category",
+                  "price_cents",
+                  "rows_count",
+                  "seats_per_row"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "category": {
+                    "type": "string",
+                    "enum": [
+                      "VIP",
+                      "GENERAL",
+                      "TRIBUNA"
+                    ]
+                  },
+                  "price_cents": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "currency": {
+                    "type": "string"
+                  },
+                  "rows_count": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "seats_per_row": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Eliminar localidad (ADMIN en gateway)",
+        "operationId": "api_gateway_10",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "eventId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "sectionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta"
+          },
+          "204": {
+            "description": "Respuesta correcta"
+          },
+          "401": {
+            "description": "Error RFC 7807"
+          },
+          "403": {
+            "description": "Error RFC 7807"
+          },
+          "404": {
+            "description": "Error RFC 7807"
+          },
+          "409": {
+            "description": "Error RFC 7807"
+          },
+          "422": {
+            "description": "Error RFC 7807"
+          },
+          "503": {
+            "description": "Error RFC 7807"
+          }
+        }
+      }
+    },
+    "/api/v1/events/{eventId}/seats": {
+      "get": {
+        "summary": "Consultar asientos",
+        "operationId": "api_gateway_11",
+        "security": [],
+        "parameters": [
+          {
+            "name": "eventId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "AVAILABLE",
+                "RESERVED",
+                "SOLD"
+              ]
+            }
+          },
+          {
+            "name": "section_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta"
+          },
+          "401": {
+            "description": "Error RFC 7807"
+          },
+          "403": {
+            "description": "Error RFC 7807"
+          },
+          "404": {
+            "description": "Error RFC 7807"
+          },
+          "409": {
+            "description": "Error RFC 7807"
+          },
+          "422": {
+            "description": "Error RFC 7807"
+          },
+          "503": {
+            "description": "Error RFC 7807"
+          }
+        }
+      }
+    },
+    "/api/v1/events/{eventId}/availability/summary": {
+      "get": {
+        "summary": "Resumen de disponibilidad",
+        "operationId": "api_gateway_12",
+        "security": [],
+        "parameters": [
+          {
+            "name": "eventId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta"
+          },
+          "401": {
+            "description": "Error RFC 7807"
+          },
+          "403": {
+            "description": "Error RFC 7807"
+          },
+          "404": {
+            "description": "Error RFC 7807"
+          },
+          "409": {
+            "description": "Error RFC 7807"
+          },
+          "422": {
+            "description": "Error RFC 7807"
+          },
+          "503": {
+            "description": "Error RFC 7807"
+          }
+        }
+      }
+    },
+    "/api/v1/bookings": {
+      "post": {
+        "summary": "Crear reserva temporal (TTL por defecto: 600 s)",
+        "operationId": "api_gateway_13",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "example": "intent-001"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta"
+          },
+          "201": {
+            "description": "Respuesta correcta"
+          },
+          "400": {
+            "description": "Error RFC 7807"
+          },
+          "401": {
+            "description": "Error RFC 7807"
+          },
+          "403": {
+            "description": "Error RFC 7807"
+          },
+          "404": {
+            "description": "Error RFC 7807"
+          },
+          "409": {
+            "description": "Error RFC 7807"
+          },
+          "422": {
+            "description": "Error RFC 7807"
+          },
+          "503": {
+            "description": "Error RFC 7807"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "event_id",
+                  "seat_ids"
+                ],
+                "properties": {
+                  "event_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "seat_ids": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 10,
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/bookings/{bookingId}": {
+      "get": {
+        "summary": "Detalle de reserva",
+        "operationId": "api_gateway_14",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "bookingId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta"
+          },
+          "401": {
+            "description": "Error RFC 7807"
+          },
+          "403": {
+            "description": "Error RFC 7807"
+          },
+          "404": {
+            "description": "Error RFC 7807"
+          },
+          "409": {
+            "description": "Error RFC 7807"
+          },
+          "422": {
+            "description": "Error RFC 7807"
+          },
+          "503": {
+            "description": "Error RFC 7807"
+          }
+        }
+      }
+    },
+    "/api/v1/users/{userId}/bookings": {
+      "get": {
+        "summary": "Historial del usuario",
+        "operationId": "api_gateway_15",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta"
+          },
+          "401": {
+            "description": "Error RFC 7807"
+          },
+          "403": {
+            "description": "Error RFC 7807"
+          },
+          "404": {
+            "description": "Error RFC 7807"
+          },
+          "409": {
+            "description": "Error RFC 7807"
+          },
+          "422": {
+            "description": "Error RFC 7807"
+          },
+          "503": {
+            "description": "Error RFC 7807"
+          }
+        }
+      }
+    },
+    "/api/v1/bookings/{bookingId}/cancel": {
+      "post": {
+        "summary": "Cancelar reserva PENDING",
+        "operationId": "api_gateway_16",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "bookingId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta"
+          },
+          "401": {
+            "description": "Error RFC 7807"
+          },
+          "403": {
+            "description": "Error RFC 7807"
+          },
+          "404": {
+            "description": "Error RFC 7807"
+          },
+          "409": {
+            "description": "Error RFC 7807"
+          },
+          "422": {
+            "description": "Error RFC 7807"
+          },
+          "503": {
+            "description": "Error RFC 7807"
+          }
+        }
+      }
+    },
+    "/api/v1/bookings/{bookingId}/tickets": {
+      "get": {
+        "summary": "Entradas de una reserva CONFIRMED",
+        "operationId": "api_gateway_17",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "bookingId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta"
+          },
+          "401": {
+            "description": "Error RFC 7807"
+          },
+          "403": {
+            "description": "Error RFC 7807"
+          },
+          "404": {
+            "description": "Error RFC 7807"
+          },
+          "409": {
+            "description": "Error RFC 7807"
+          },
+          "422": {
+            "description": "Error RFC 7807"
+          },
+          "503": {
+            "description": "Error RFC 7807"
+          }
+        }
+      }
+    },
+    "/api/v1/tickets/{ticketCode}": {
+      "get": {
+        "summary": "Entrada y QR por código",
+        "operationId": "api_gateway_18",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "ticketCode",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta"
+          },
+          "401": {
+            "description": "Error RFC 7807"
+          },
+          "403": {
+            "description": "Error RFC 7807"
+          },
+          "404": {
+            "description": "Error RFC 7807"
+          },
+          "409": {
+            "description": "Error RFC 7807"
+          },
+          "422": {
+            "description": "Error RFC 7807"
+          },
+          "503": {
+            "description": "Error RFC 7807"
+          }
+        }
+      }
+    },
+    "/api/v1/payments": {
+      "post": {
+        "summary": "Registrar pago simulado (rechazo también devuelve 201)",
+        "operationId": "api_gateway_19",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "example": "intent-001"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta"
+          },
+          "201": {
+            "description": "Respuesta correcta"
+          },
+          "400": {
+            "description": "Error RFC 7807"
+          },
+          "401": {
+            "description": "Error RFC 7807"
+          },
+          "403": {
+            "description": "Error RFC 7807"
+          },
+          "404": {
+            "description": "Error RFC 7807"
+          },
+          "409": {
+            "description": "Error RFC 7807"
+          },
+          "422": {
+            "description": "Error RFC 7807"
+          },
+          "503": {
+            "description": "Error RFC 7807"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "booking_id",
+                  "amount_cents",
+                  "currency",
+                  "payment_method"
+                ],
+                "properties": {
+                  "booking_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "amount_cents": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "currency": {
+                    "type": "string",
+                    "enum": [
+                      "USD"
+                    ]
+                  },
+                  "payment_method": {
+                    "type": "string",
+                    "enum": [
+                      "SIMULATED_CARD",
+                      "SIMULATED_WALLET",
+                      "SIMULATED_TRANSFER"
+                    ]
+                  },
+                  "simulation_mode": {
+                    "type": "string",
+                    "enum": [
+                      "AUTO",
+                      "APPROVE",
+                      "REJECT"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/payments/{paymentId}": {
+      "get": {
+        "summary": "Detalle de pago",
+        "operationId": "api_gateway_20",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "paymentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta"
+          },
+          "401": {
+            "description": "Error RFC 7807"
+          },
+          "403": {
+            "description": "Error RFC 7807"
+          },
+          "404": {
+            "description": "Error RFC 7807"
+          },
+          "409": {
+            "description": "Error RFC 7807"
+          },
+          "422": {
+            "description": "Error RFC 7807"
+          },
+          "503": {
+            "description": "Error RFC 7807"
+          }
+        }
+      }
+    },
+    "/api/v1/bookings/{bookingId}/payments": {
+      "get": {
+        "summary": "Historial de pagos de la reserva",
+        "operationId": "api_gateway_21",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "bookingId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta"
+          },
+          "401": {
+            "description": "Error RFC 7807"
+          },
+          "403": {
+            "description": "Error RFC 7807"
+          },
+          "404": {
+            "description": "Error RFC 7807"
+          },
+          "409": {
+            "description": "Error RFC 7807"
+          },
+          "422": {
+            "description": "Error RFC 7807"
+          },
+          "503": {
+            "description": "Error RFC 7807"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer"
+      },
+      "internalToken": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Internal-Service-Token"
+      }
+    }
+  }
+}

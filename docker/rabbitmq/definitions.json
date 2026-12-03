@@ -1,0 +1,213 @@
+{
+  "rabbit_version": "3.13.0",
+  "users": [
+    {
+      "name": "ticketing",
+      "password_hash": "vSNas3r61adxhUD64g1xuXP1QdamyGImZC2ZTLp4GdxYGWyT",
+      "hashing_algorithm": "rabbit_password_hashing_sha256",
+      "tags": ["administrator"]
+    }
+  ],
+  "vhosts": [
+    {
+      "name": "/"
+    }
+  ],
+  "permissions": [
+    {
+      "user": "ticketing",
+      "vhost": "/",
+      "configure": ".*",
+      "write": ".*",
+      "read": ".*"
+    }
+  ],
+  "exchanges": [
+    {
+      "name": "ticketing.events",
+      "vhost": "/",
+      "type": "topic",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    },
+    {
+      "name": "ticketing.dlx",
+      "vhost": "/",
+      "type": "topic",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    }
+  ],
+  "queues": [
+    {
+      "name": "availability.events.q",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "ticketing.dlx",
+        "x-dead-letter-routing-key": "availability.events.dlq"
+      }
+    },
+    {
+      "name": "availability.events.dlq",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    },
+    {
+      "name": "availability.bookings.q",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "ticketing.dlx",
+        "x-dead-letter-routing-key": "availability.bookings.dlq"
+      }
+    },
+    {
+      "name": "availability.bookings.dlq",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    },
+    {
+      "name": "bookings.payments.q",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "ticketing.dlx",
+        "x-dead-letter-routing-key": "bookings.payments.dlq"
+      }
+    },
+    {
+      "name": "bookings.payments.dlq",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    },
+    {
+      "name": "bookings.events.q",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "ticketing.dlx",
+        "x-dead-letter-routing-key": "bookings.events.dlq"
+      }
+    },
+    {
+      "name": "bookings.events.dlq",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    }
+  ],
+  "bindings": [
+    {
+      "source": "ticketing.events",
+      "vhost": "/",
+      "destination": "availability.events.q",
+      "destination_type": "queue",
+      "routing_key": "event.seats.initialized",
+      "arguments": {}
+    },
+    {
+      "source": "ticketing.events",
+      "vhost": "/",
+      "destination": "availability.events.q",
+      "destination_type": "queue",
+      "routing_key": "event.cancelled",
+      "arguments": {}
+    },
+    {
+      "source": "ticketing.events",
+      "vhost": "/",
+      "destination": "availability.bookings.q",
+      "destination_type": "queue",
+      "routing_key": "booking.confirmed",
+      "arguments": {}
+    },
+    {
+      "source": "ticketing.events",
+      "vhost": "/",
+      "destination": "availability.bookings.q",
+      "destination_type": "queue",
+      "routing_key": "booking.cancelled",
+      "arguments": {}
+    },
+    {
+      "source": "ticketing.events",
+      "vhost": "/",
+      "destination": "availability.bookings.q",
+      "destination_type": "queue",
+      "routing_key": "booking.expired",
+      "arguments": {}
+    },
+    {
+      "source": "ticketing.events",
+      "vhost": "/",
+      "destination": "bookings.payments.q",
+      "destination_type": "queue",
+      "routing_key": "payment.approved",
+      "arguments": {}
+    },
+    {
+      "source": "ticketing.events",
+      "vhost": "/",
+      "destination": "bookings.payments.q",
+      "destination_type": "queue",
+      "routing_key": "payment.rejected",
+      "arguments": {}
+    },
+    {
+      "source": "ticketing.events",
+      "vhost": "/",
+      "destination": "bookings.events.q",
+      "destination_type": "queue",
+      "routing_key": "event.cancelled",
+      "arguments": {}
+    },
+    {
+      "source": "ticketing.dlx",
+      "vhost": "/",
+      "destination": "availability.events.dlq",
+      "destination_type": "queue",
+      "routing_key": "availability.events.dlq",
+      "arguments": {}
+    },
+    {
+      "source": "ticketing.dlx",
+      "vhost": "/",
+      "destination": "availability.bookings.dlq",
+      "destination_type": "queue",
+      "routing_key": "availability.bookings.dlq",
+      "arguments": {}
+    },
+    {
+      "source": "ticketing.dlx",
+      "vhost": "/",
+      "destination": "bookings.payments.dlq",
+      "destination_type": "queue",
+      "routing_key": "bookings.payments.dlq",
+      "arguments": {}
+    },
+    {
+      "source": "ticketing.dlx",
+      "vhost": "/",
+      "destination": "bookings.events.dlq",
+      "destination_type": "queue",
+      "routing_key": "bookings.events.dlq",
+      "arguments": {}
+    }
+  ]
+}

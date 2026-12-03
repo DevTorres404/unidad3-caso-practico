@@ -1,0 +1,66 @@
+schema: spec-driven
+
+context: |
+  Proyecto: Sistema de Venta y Reserva de Entradas para Eventos (plataforma web de gestión, reserva y venta de entradas).
+  Propósito: Plataforma backend distribuida en arquitectura de microservicios orientada a garantizar integridad transaccional y consistencia ante solicitudes concurrentes de alta demanda.
+
+  Arquitectura del sistema:
+  - 4 microservicios principales en PHP/Laravel (cada uno con base de datos PostgreSQL independiente - patrón database-per-service):
+    1. events-service (puerto 8001, DB events_db): administración de eventos, organizadores ficticios, localidades (VIP, GENERAL, TRIBUNA) y distribución/capacidad de asientos.
+    2. availability-service (puerto 8002, DB availability_db): control de estado de asientos (AVAILABLE, RESERVED, SOLD) y prevención de doble asignación.
+    3. bookings-service (puerto 8003, DB bookings_db): reservas temporales con TTL, ciclo de vida (PENDING, CONFIRMED, CANCELLED, EXPIRED), liberación de asientos por vencimiento y emisión de entradas digitales con código QR (módulo interno de ticket-generation).
+    4. payments-service (puerto 8004, DB payments_db): procesamiento simulado de pagos (APPROVED, REJECTED), registro de transacciones, notificación asíncrona e idempotencia.
+  - api-gateway (puerto 8000): punto de entrada único para el frontend, enrutamiento hacia microservicios, autenticación simulada centralizada, propagación de X-Correlation-Id e Idempotency-Key y manejo uniforme de respuestas.
+  - frontend (React / Next.js, puerto 4200): interfaz demostrativa del flujo principal de compra (consulta de eventos, mapa de asientos, reserva temporal, pago simulado y visualización de entradas digitales).
+
+  Stack tecnológico:
+  - Backend: PHP 8.3+ / Laravel 11+
+  - ORM: Eloquent ORM (encapsulado detrás de Repositories/Services y DTOs/API Resources; lockForUpdate y SKIP LOCKED para concurrencia)
+  - Frontend: React + Next.js + TypeScript
+  - Persistencia: PostgreSQL 16 (instancia/base de datos aislada por microservicio)
+  - Caché y coordinación distribuida: Redis 7 (bloqueos distribuidos, caché de lecturas y claves de idempotencia)
+  - Mensajería asíncrona: RabbitMQ 3.13 (topic exchange ticketing.events + dead-letter exchange ticketing.dlx)
+  - Infraestructura: Docker & Docker Compose
+  - Documentación y pruebas: Swagger/OpenAPI 3.1 y PHPUnit (pruebas funcionales y de concurrencia)
+
+  Estrategia de concurrencia:
+  - Transacciones ACID en PostgreSQL.
+  - Bloqueos pesimistas mediante SELECT FOR UPDATE ordenados por seat_id para prevenir deadlocks.
+  - Restricciones de unicidad e índices únicos parciales en PostgreSQL.
+  - Bloqueos distribuidos en Redis con TTL acotado para coordinación rápida.
+  - Reservas temporales con expiración automática (BOOKING_TTL_SECONDS=600) y worker de liberación.
+  - Claves de idempotencia (header Idempotency-Key) en operaciones mutables críticas (reservas y pagos).
+
+  Política de datos simulados:
+  - Todos los eventos (conciertos, deportes, espectáculos), organizadores, usuarios de prueba, localidades (VIP, GENERAL, TRIBUNA), asientos (fila y número), pagos y códigos QR son simulados mediante seeders reproducibles.
+  - No se integran pasarelas de pago reales ni plataformas comerciales externas.
+
+  Fuera de alcance inicial:
+  - Integración con pasarelas de pago reales.
+  - Venta de entradas mediante proveedores externos.
+  - Validación física de entradas en establecimientos (escaneo presencial).
+  - Aplicaciones móviles nativas.
+  - Integración con sistemas comerciales de organizadores.
+
+rules:
+  proposal:
+    - Definir con claridad el problema, la solución propuesta, el alcance explícito (in-scope y out-of-scope) y criterios de éxito medibles (funcionales, de concurrencia y de rendimiento).
+    - Identificar riesgos técnicos (especialmente concurrencia, consistencia eventual y fallos de red) con sus mitigaciones concretas.
+    - Mantener alineación estricta con las limitaciones del proyecto (datos simulados, sin integraciones comerciales externas).
+  specs:
+    - Usar lenguaje normativo RFC 2119 en español neutro y profesional (DEBE, NO DEBE, DEBERÍA, PUEDE).
+    - Incluir propósito, servicio propietario, entidades y máquina de estados o invariantes de dominio.
+    - Documentar escenarios de aceptación en formato Dado / Cuando / Entonces cubriendo flujos exitosos, errores, casos borde y concurrencia/idempotencia.
+    - Especificar contratos de API REST (métodos, rutas, payloads, códigos HTTP) y/o eventos RabbitMQ (exchange, routing key, payload).
+    - Definir criterios de validación verificables mediante pruebas automatizadas.
+    - Definir el middleware que aplica a cada ruta o consumidor, con su nombre exacto y comportamiento verificable.
+  design:
+    - "Proveer arquitectura técnica lista para implementación: estructura del monorepo, topología Docker Compose, esquema de base de datos por servicio, diagramas de secuencia y manejo centralizado de errores (RFC 7807)."
+    - Detallar los mecanismos exactos de concurrencia (SELECT FOR UPDATE, índices únicos parciales, Redis lock + TTL, Idempotency-Key y worker de expiración).
+    - Incluir estrategia de seeders simulados, documentación OpenAPI/Swagger y plan de pruebas funcionales y de concurrencia con PHPUnit.
+    - Incluir el pipeline de middleware (gateway, servicios y consumidores) y el outbox transaccional con confirmación de publicación.
+    - Mantener el límite de exposición: de los servicios backend, solo `api-gateway` publica un puerto accesible desde fuera del host; los puertos de depuración, bases de datos, Redis y RabbitMQ se enlazan a `127.0.0.1`.
+  tasks:
+    - Organizar las tareas en fases secuenciales con dependencias claras y numeración jerárquica (- [ ] X.Y).
+    - Cada tarea debe ser atómica, verificable y trazable a una especificación de openspec/specs/.
+    - Incluir tareas explícitas de pruebas funcionales y de concurrencia con PHPUnit y documentación operativa.
