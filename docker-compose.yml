@@ -159,7 +159,8 @@ services:
       CACHE_STORE: redis
       SESSION_DRIVER: array
       APP_ENV: ${APP_ENV:-local}
-      APP_DEBUG: ${APP_DEBUG:-true}
+      APP_DEBUG: ${APP_DEBUG:-false}
+      BCRYPT_ROUNDS: ${BCRYPT_ROUNDS:-8}
       EVENTS_SERVICE_URL: http://events-service:8000
       AVAILABILITY_SERVICE_URL: http://availability-service:8000
       BOOKINGS_SERVICE_URL: http://bookings-service:8000
@@ -167,6 +168,7 @@ services:
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-change-me-internal-service-token-2026}
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      REDIS_PERSISTENT: "true"
     depends_on:
       events-service:
         condition: service_healthy
@@ -193,7 +195,7 @@ services:
       CACHE_STORE: redis
       SESSION_DRIVER: array
       APP_ENV: ${APP_ENV:-local}
-      APP_DEBUG: ${APP_DEBUG:-true}
+      APP_DEBUG: ${APP_DEBUG:-false}
       DB_CONNECTION: pgsql
       DB_HOST: events-db
       DB_PORT: 5432
@@ -202,6 +204,7 @@ services:
       DB_PASSWORD: ${EVENTS_DB_PASSWORD:-events_secret}
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      REDIS_PERSISTENT: "true"
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: 5672
       RABBITMQ_USER: ${RABBITMQ_USER:-ticketing}
@@ -233,7 +236,7 @@ services:
       CACHE_STORE: redis
       SESSION_DRIVER: array
       APP_ENV: ${APP_ENV:-local}
-      APP_DEBUG: ${APP_DEBUG:-true}
+      APP_DEBUG: ${APP_DEBUG:-false}
       DB_CONNECTION: pgsql
       DB_HOST: availability-db
       DB_PORT: 5432
@@ -242,6 +245,7 @@ services:
       DB_PASSWORD: ${AVAILABILITY_DB_PASSWORD:-availability_secret}
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      REDIS_PERSISTENT: "true"
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: 5672
       RABBITMQ_USER: ${RABBITMQ_USER:-ticketing}
@@ -307,7 +311,7 @@ services:
       CACHE_STORE: redis
       SESSION_DRIVER: array
       APP_ENV: ${APP_ENV:-local}
-      APP_DEBUG: ${APP_DEBUG:-true}
+      APP_DEBUG: ${APP_DEBUG:-false}
       DB_CONNECTION: pgsql
       DB_HOST: bookings-db
       DB_PORT: 5432
@@ -316,6 +320,7 @@ services:
       DB_PASSWORD: ${BOOKINGS_DB_PASSWORD:-bookings_secret}
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      REDIS_PERSISTENT: "true"
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: 5672
       RABBITMQ_USER: ${RABBITMQ_USER:-ticketing}
@@ -390,7 +395,7 @@ services:
       CACHE_STORE: redis
       SESSION_DRIVER: array
       APP_ENV: ${APP_ENV:-local}
-      APP_DEBUG: ${APP_DEBUG:-true}
+      APP_DEBUG: ${APP_DEBUG:-false}
       DB_CONNECTION: pgsql
       DB_HOST: payments-db
       DB_PORT: 5432
@@ -399,6 +404,7 @@ services:
       DB_PASSWORD: ${PAYMENTS_DB_PASSWORD:-payments_secret}
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      REDIS_PERSISTENT: "true"
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: 5672
       RABBITMQ_USER: ${RABBITMQ_USER:-ticketing}
@@ -408,7 +414,7 @@ services:
       BOOKINGS_SERVICE_URL: http://bookings-service:8000
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-change-me-internal-service-token-2026}
       PAYMENT_SIMULATION_APPROVAL_RATE: ${PAYMENT_SIMULATION_APPROVAL_RATE:-0.85}
-      PAYMENT_SIMULATION_LATENCY_MS: ${PAYMENT_SIMULATION_LATENCY_MS:-150}
+      PAYMENT_SIMULATION_LATENCY_MS: ${PAYMENT_SIMULATION_LATENCY_MS:-0}
     depends_on:
       payments-db:
         condition: service_healthy

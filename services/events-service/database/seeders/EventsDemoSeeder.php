@@ -9,6 +9,7 @@ use App\Models\Event;
 use App\Models\Organizer;
 use App\Models\Section;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Artisan;
 
 class EventsDemoSeeder extends Seeder
 {
@@ -156,6 +157,10 @@ class EventsDemoSeeder extends Seeder
                     ],
                 );
             }
+        }
+
+        if (! app()->environment('testing')) {
+            Artisan::call('events:sync-seats');
         }
     }
 }
