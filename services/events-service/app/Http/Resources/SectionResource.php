@@ -15,6 +15,7 @@ class SectionResource extends JsonResource
     {
         return [
             'id' => $this->id,
+            'tenant_id' => $this->tenant_id,
             'event_id' => $this->event_id,
             'name' => $this->name,
             'category' => $this->category->value,

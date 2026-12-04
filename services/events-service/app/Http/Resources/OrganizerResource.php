@@ -15,6 +15,7 @@ class OrganizerResource extends JsonResource
     {
         return [
             'id' => $this->id,
+            'tenant_id' => $this->tenant_id,
             'name' => $this->name,
             'contact_email' => $this->contact_email,
         ];

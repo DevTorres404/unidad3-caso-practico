@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Tenancy\TenantContext;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -26,6 +27,11 @@ class RequestLoggingMiddleware
             'latency_ms' => $latencyMs,
             'correlation_id' => $request->attributes->get('correlation_id') ?? $request->header('X-Correlation-Id'),
         ];
+
+        $tenantId = app(TenantContext::class)->id() ?? $request->attributes->get('tenant_id');
+        if (is_string($tenantId) && $tenantId !== '') {
+            $context['tenant_id'] = $tenantId;
+        }
 
         $userId = $request->header('X-User-Id');
         if (is_string($userId) && $userId !== '') {

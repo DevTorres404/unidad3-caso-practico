@@ -9,6 +9,7 @@ use App\DTOs\ReserveSeatsDto;
 use App\Enums\SeatStatus;
 use App\Exceptions\DomainException;
 use App\Models\Seat;
+use App\Tenancy\TenantContext;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\QueryException;
@@ -18,14 +19,22 @@ use Illuminate\Support\Str;
 
 class SeatAvailabilityService
 {
-    public function __construct(private readonly RedisSeatLockManager $lockManager) {}
+    public function __construct(
+        private readonly RedisSeatLockManager $lockManager,
+        private readonly TenantContext $tenantContext,
+    ) {}
 
     /**
      * @return Collection<int, Seat>
      */
     public function listSeats(string $eventId, ?string $status = null, ?string $sectionId = null): Collection
     {
-        $exists = Seat::query()->where('event_id', $eventId)->exists();
+        $tenantId = $this->tenantContext->idOrFail();
+
+        $exists = Seat::query()
+            ->where('tenant_id', $tenantId)
+            ->where('event_id', $eventId)
+            ->exists();
         if (! $exists) {
             throw new DomainException(
                 message: 'No seat inventory found for this event.',
@@ -36,6 +45,7 @@ class SeatAvailabilityService
         }
 
         return Seat::query()
+            ->where('tenant_id', $tenantId)
             ->where('event_id', $eventId)
             ->when($status, fn ($q) => $q->where('status', strtoupper($status)))
             ->when($sectionId, fn ($q) => $q->where('section_id', $sectionId))
@@ -50,6 +60,8 @@ class SeatAvailabilityService
      */
     public function getSummary(string $eventId): array
     {
+        $tenantId = $this->tenantContext->idOrFail();
+
         $rows = Seat::query()
             ->selectRaw("
                 section_id,
@@ -62,6 +74,7 @@ class SeatAvailabilityService
                 SUM(CASE WHEN status = 'SOLD' THEN 1 ELSE 0 END) AS sold,
                 MAX(CASE WHEN event_cancelled THEN 1 ELSE 0 END) AS event_cancelled
             ")
+            ->where('tenant_id', $tenantId)
             ->where('event_id', $eventId)
             ->groupBy('section_id', 'section_name', 'section_category', 'price_cents')
             ->orderByDesc('price_cents')
@@ -77,6 +90,7 @@ class SeatAvailabilityService
         }
 
         return [
+            'tenant_id' => $tenantId,
             'event_id' => $eventId,
             'event_cancelled' => (bool) $rows->contains(fn ($row) => (bool) $row->event_cancelled),
             'totals' => [
@@ -105,12 +119,14 @@ class SeatAvailabilityService
      */
     public function reserve(ReserveSeatsDto $dto, ?string $correlationId = null): Collection
     {
+        $tenantId = $this->tenantContext->idOrFail();
         $sortedSeatIds = $dto->seatIds;
         sort($sortedSeatIds, SORT_STRING);
 
-        $lock = $this->lockManager->acquire($sortedSeatIds);
+        $lock = $this->lockManager->acquire($tenantId, $sortedSeatIds);
         if (! $lock['acquired']) {
             Log::info('Seat contention detected at Redis distributed lock', [
+                'tenant_id' => $tenantId,
                 'seat_id' => $lock['conflicted_seat_id'],
                 'booking_id' => $dto->bookingId,
                 'correlation_id' => $correlationId,
@@ -126,12 +142,13 @@ class SeatAvailabilityService
         }
 
         try {
-            return $this->runWithLockTimeout(function () use ($dto, $sortedSeatIds, $correlationId): Collection {
+            return $this->runWithLockTimeout(function () use ($dto, $sortedSeatIds, $tenantId, $correlationId): Collection {
                 $now = now()->utc();
                 $expiresAt = Carbon::parse($dto->expiresAt)->utc();
 
                 /** @var Collection<int, Seat> $seats */
                 $seats = Seat::query()
+                    ->where('tenant_id', $tenantId)
                     ->where('event_id', $dto->eventId)
                     ->whereIn('id', $sortedSeatIds)
                     ->orderBy('id')
@@ -206,6 +223,7 @@ class SeatAvailabilityService
                     if (isset($expiredClaimTargets[$seat->id])) {
                         $expectedExpiredBookingId = $expiredClaimTargets[$seat->id];
                         $affected = Seat::query()
+                            ->where('tenant_id', $tenantId)
                             ->where('id', $seat->id)
                             ->where('status', SeatStatus::RESERVED->value)
                             ->where('current_booking_id', $expectedExpiredBookingId)
@@ -237,6 +255,7 @@ class SeatAvailabilityService
                 }
 
                 return Seat::query()
+                    ->where('tenant_id', $tenantId)
                     ->whereIn('id', $sortedSeatIds)
                     ->orderBy('id')
                     ->get();
@@ -253,12 +272,14 @@ class SeatAvailabilityService
      */
     public function confirm(ConfirmSeatsDto $dto, ?string $correlationId = null): Collection
     {
+        $tenantId = $this->tenantContext->idOrFail();
         $sortedSeatIds = $dto->seatIds;
         sort($sortedSeatIds, SORT_STRING);
 
-        return $this->runWithLockTimeout(function () use ($dto, $sortedSeatIds): Collection {
+        return $this->runWithLockTimeout(function () use ($dto, $sortedSeatIds, $tenantId): Collection {
             /** @var Collection<int, Seat> $seats */
             $seats = Seat::query()
+                ->where('tenant_id', $tenantId)
                 ->whereIn('id', $sortedSeatIds)
                 ->orderBy('id')
                 ->lockForUpdate()
@@ -312,12 +333,14 @@ class SeatAvailabilityService
      */
     public function release(ReleaseSeatsDto $dto, ?string $correlationId = null): Collection
     {
+        $tenantId = $this->tenantContext->idOrFail();
         $sortedSeatIds = $dto->seatIds;
         sort($sortedSeatIds, SORT_STRING);
 
-        return $this->runWithLockTimeout(function () use ($dto, $sortedSeatIds): Collection {
+        return $this->runWithLockTimeout(function () use ($dto, $sortedSeatIds, $tenantId): Collection {
             /** @var Collection<int, Seat> $seats */
             $seats = Seat::query()
+                ->where('tenant_id', $tenantId)
                 ->whereIn('id', $sortedSeatIds)
                 ->orderBy('id')
                 ->lockForUpdate()
@@ -376,6 +399,7 @@ class SeatAvailabilityService
      */
     public function initializeSeatsFromEvent(string $eventId, array $sections): int
     {
+        $tenantId = $this->tenantContext->idOrFail();
         $now = now()->utc();
         $rowsToInsert = [];
 
@@ -389,6 +413,7 @@ class SeatAvailabilityService
                 for ($num = 1; $num <= $seatsPerRow; $num++) {
                     $rowsToInsert[] = [
                         'id' => (string) Str::uuid(),
+                        'tenant_id' => $tenantId,
                         'event_id' => $eventId,
                         'section_id' => (string) $section['section_id'],
                         'section_name' => (string) $section['name'],
@@ -425,7 +450,10 @@ class SeatAvailabilityService
      */
     public function markEventCancelled(string $eventId): int
     {
+        $tenantId = $this->tenantContext->idOrFail();
+
         return Seat::query()
+            ->where('tenant_id', $tenantId)
             ->where('event_id', $eventId)
             ->update([
                 'event_cancelled' => true,
@@ -445,7 +473,10 @@ class SeatAvailabilityService
             return 0;
         }
 
+        $tenantId = $this->tenantContext->idOrFail();
+
         return Seat::query()
+            ->where('tenant_id', $tenantId)
             ->whereIn('id', $seatIds)
             ->where('status', SeatStatus::RESERVED->value)
             ->where('current_booking_id', $bookingId)
@@ -469,7 +500,10 @@ class SeatAvailabilityService
             return 0;
         }
 
+        $tenantId = $this->tenantContext->idOrFail();
+
         return Seat::query()
+            ->where('tenant_id', $tenantId)
             ->whereIn('id', $seatIds)
             ->where('status', SeatStatus::RESERVED->value)
             ->where('current_booking_id', $bookingId)
@@ -488,9 +522,12 @@ class SeatAvailabilityService
      */
     private function runWithLockTimeout(callable $callback, ?string $correlationId = null): mixed
     {
+        $tenantId = $this->tenantContext->idOrFail();
+
         try {
-            return DB::transaction(function () use ($callback) {
+            return DB::transaction(function () use ($callback, $tenantId) {
                 if (DB::connection()->getDriverName() === 'pgsql') {
+                    DB::select("SELECT set_config('app.current_tenant_id', ?, true)", [$tenantId]);
                     DB::statement("SET LOCAL lock_timeout = '3s'");
                 }
 
@@ -500,6 +537,7 @@ class SeatAvailabilityService
             $sqlState = (string) ($e->errorInfo[0] ?? $e->getCode());
             if ($sqlState === '55P03') {
                 Log::warning('PostgreSQL lock timeout during seat operation', [
+                    'tenant_id' => $tenantId,
                     'sqlstate' => $sqlState,
                     'correlation_id' => $correlationId,
                 ]);

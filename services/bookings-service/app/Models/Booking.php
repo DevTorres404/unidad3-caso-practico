@@ -4,16 +4,19 @@ namespace App\Models;
 
 use App\Enums\BookingStatus;
 use App\Enums\CancellationReason;
+use App\Tenancy\BelongsToTenant;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Booking extends Model
 {
+    use BelongsToTenant;
     use HasUuids;
 
     protected $fillable = [
         'id',
+        'tenant_id',
         'user_id',
         'event_id',
         'status',

@@ -15,6 +15,7 @@ class SeatResource extends JsonResource
     {
         return [
             'id' => $this->id,
+            'tenant_id' => $this->tenant_id,
             'event_id' => $this->event_id,
             'section_id' => $this->section_id,
             'section_name' => $this->section_name,

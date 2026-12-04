@@ -15,6 +15,7 @@ class BookingResource extends JsonResource
     {
         return [
             'id' => $this->id,
+            'tenant_id' => $this->tenant_id,
             'user_id' => $this->user_id,
             'event_id' => $this->event_id,
             'status' => $this->status->value,

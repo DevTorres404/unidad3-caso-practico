@@ -3,6 +3,7 @@
 namespace App\Clients;
 
 use App\Exceptions\DomainException;
+use App\Tenancy\TenantContext;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -13,6 +14,10 @@ class HttpAvailabilityClient implements AvailabilityClientInterface
     private const CONNECT_TIMEOUT_SECONDS = 2;
 
     private const READ_TIMEOUT_SECONDS = 5;
+
+    public function __construct(
+        private readonly TenantContext $tenantContext,
+    ) {}
 
     /**
      * @param  list<string>  $seatIds
@@ -162,8 +167,14 @@ class HttpAvailabilityClient implements AvailabilityClientInterface
     {
         $headers = [
             'X-Internal-Service-Token' => (string) config('services_internal.internal_token'),
+            'X-Tenant-Id' => $this->tenantContext->idOrFail(),
             'Accept' => 'application/json',
         ];
+
+        $tenantSlug = $this->tenantContext->slug();
+        if ($tenantSlug !== null) {
+            $headers['X-Tenant-Slug'] = $tenantSlug;
+        }
 
         if ($correlationId !== null && $correlationId !== '') {
             $headers['X-Correlation-Id'] = $correlationId;

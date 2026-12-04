@@ -12,6 +12,7 @@ use App\Models\Event;
 use App\Models\OutboxMessage;
 use App\Models\Section;
 use App\Repositories\EventRepository;
+use App\Tenancy\TenantContext;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -22,12 +23,11 @@ use Throwable;
 
 class EventService
 {
-    private const CACHE_VERSION_KEY = 'events:catalog:version';
-
     private const CACHE_TTL_SECONDS = 60;
 
     public function __construct(
         private readonly EventRepository $repository,
+        private readonly TenantContext $tenantContext,
     ) {}
 
     /**
@@ -36,12 +36,14 @@ class EventService
      */
     public function listPublishedEvents(array $filters): array
     {
+        $tenantId = $this->tenantContext->idOrFail();
         $page = max(1, (int) ($filters['page'] ?? 1));
         $perPage = min(50, max(1, (int) ($filters['per_page'] ?? 15)));
-        $version = (int) Cache::get(self::CACHE_VERSION_KEY, 1);
+        $version = (int) Cache::get($this->catalogVersionKey($tenantId), 1);
 
         $cacheKey = sprintf(
-            'events:catalog:v%d:%s',
+            'events:tenant:%s:catalog:v%d:%s',
+            $tenantId,
             $version,
             sha1(json_encode([
                 'category' => $filters['category'] ?? null,
@@ -403,14 +405,22 @@ class EventService
         }
     }
 
-    private function invalidateCatalogCache(): void
+    private function catalogVersionKey(string $tenantId): string
     {
-        if (! Cache::has(self::CACHE_VERSION_KEY)) {
-            Cache::put(self::CACHE_VERSION_KEY, 2);
+        return "events:tenant:{$tenantId}:catalog:version";
+    }
+
+    private function invalidateCatalogCache(?string $tenantId = null): void
+    {
+        $resolvedTenantId = $tenantId ?? $this->tenantContext->idOrFail();
+        $versionKey = $this->catalogVersionKey($resolvedTenantId);
+
+        if (! Cache::has($versionKey)) {
+            Cache::put($versionKey, 2);
 
             return;
         }
 
-        Cache::increment(self::CACHE_VERSION_KEY);
+        Cache::increment($versionKey);
     }
 }

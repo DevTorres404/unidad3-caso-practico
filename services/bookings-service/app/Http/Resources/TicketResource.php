@@ -16,6 +16,7 @@ class TicketResource extends JsonResource
     {
         return [
             'id' => $this->id,
+            'tenant_id' => $this->tenant_id,
             'booking_id' => $this->booking_id,
             'ticket_code' => $this->ticket_code,
             'event_id' => $this->event_id,

@@ -20,13 +20,13 @@ end
 LUA;
 
     /**
-     * Acquire distributed locks for sorted seat IDs.
+     * Acquire tenant-scoped distributed locks for sorted seat IDs.
      * Degrades gracefully to PostgreSQL if Redis is unreachable.
      *
      * @param  list<string>  $sortedSeatIds
      * @return array{acquired: bool, degraded: bool, tokens: array<string, string>, conflicted_seat_id: ?string}
      */
-    public function acquire(array $sortedSeatIds): array
+    public function acquire(string $tenantId, array $sortedSeatIds): array
     {
         $tokens = [];
 
@@ -34,7 +34,7 @@ LUA;
             $connection = Redis::connection();
 
             foreach ($sortedSeatIds as $seatId) {
-                $key = "lock:seat:{$seatId}";
+                $key = "seat:lock:{$tenantId}:{$seatId}";
                 $token = (string) Str::uuid();
                 $result = $connection->set($key, $token, 'EX', self::LOCK_TTL_SECONDS, 'NX');
 

@@ -11,7 +11,7 @@ class ValidateInternalServiceTokenMiddleware
 {
     public function handle(Request $request, Closure $next): Response
     {
-        $expected = (string) env('INTERNAL_SERVICE_TOKEN', '');
+        $expected = (string) config('services_internal.internal_token', '');
         $provided = (string) $request->header('X-Internal-Service-Token', '');
 
         if ($expected === '' || $provided === '' || ! hash_equals($expected, $provided)) {

@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\DTOs\CreateEventDto;
 use App\Enums\EventCategory;
+use App\Tenancy\TenantContext;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -19,8 +20,14 @@ class CreateEventRequest extends FormRequest
      */
     public function rules(): array
     {
+        $tenantId = app(TenantContext::class)->idOrFail();
+
         return [
-            'organizer_id' => ['required', 'uuid', 'exists:organizers,id'],
+            'organizer_id' => [
+                'required',
+                'uuid',
+                Rule::exists('organizers', 'id')->where('tenant_id', $tenantId),
+            ],
             'title' => ['required', 'string', 'max:200'],
             'description' => ['nullable', 'string', 'max:4000'],
             'image_url' => ['nullable', 'string', 'max:500'],

@@ -6,6 +6,9 @@ use App\Http\Middleware\EnsureResourceOwnerMiddleware;
 use App\Http\Middleware\ForceJsonResponseMiddleware;
 use App\Http\Middleware\IdempotencyKeyMiddleware;
 use App\Http\Middleware\RequestLoggingMiddleware;
+use App\Http\Middleware\RequireAdminRoleMiddleware;
+use App\Http\Middleware\RequireCustomerRoleMiddleware;
+use App\Http\Middleware\RequireTenantContextMiddleware;
 use App\Http\Middleware\RequireUserContextMiddleware;
 use App\Http\Middleware\ValidateInternalServiceTokenMiddleware;
 use Illuminate\Foundation\Application;
@@ -21,14 +24,17 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        // Order per design.md §6.5: CorrelationId -> RequestLogging -> ForceJsonResponse
+        // Order per design.md §4.2: CorrelationId -> RequestLogging -> ForceJsonResponse
         $middleware->prepend(ForceJsonResponseMiddleware::class);
         $middleware->prepend(RequestLoggingMiddleware::class);
         $middleware->prepend(CorrelationIdMiddleware::class);
 
         $middleware->alias([
             'internal.token' => ValidateInternalServiceTokenMiddleware::class,
+            'tenant.context' => RequireTenantContextMiddleware::class,
             'user.context' => RequireUserContextMiddleware::class,
+            'role.customer' => RequireCustomerRoleMiddleware::class,
+            'role.admin' => RequireAdminRoleMiddleware::class,
             'idempotency' => IdempotencyKeyMiddleware::class,
             'resource.owner' => EnsureResourceOwnerMiddleware::class,
         ]);

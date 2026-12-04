@@ -16,6 +16,7 @@ class InternalBookingController extends Controller
 
         return response()->json([
             'booking_id' => $booking->id,
+            'tenant_id' => $booking->tenant_id,
             'user_id' => $booking->user_id,
             'event_id' => $booking->event_id,
             'status' => $booking->status->value,

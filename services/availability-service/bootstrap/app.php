@@ -4,6 +4,7 @@ use App\Exceptions\ProblemDetailsRenderer;
 use App\Http\Middleware\CorrelationIdMiddleware;
 use App\Http\Middleware\ForceJsonResponseMiddleware;
 use App\Http\Middleware\RequestLoggingMiddleware;
+use App\Http\Middleware\RequireTenantContextMiddleware;
 use App\Http\Middleware\ValidateInternalServiceTokenMiddleware;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -18,13 +19,14 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        // Order per design.md §6.5: CorrelationId -> RequestLogging -> ForceJsonResponse
+        // Order per design.md §4.2: CorrelationId -> RequestLogging -> ForceJsonResponse
         $middleware->prepend(ForceJsonResponseMiddleware::class);
         $middleware->prepend(RequestLoggingMiddleware::class);
         $middleware->prepend(CorrelationIdMiddleware::class);
 
         $middleware->alias([
             'internal.token' => ValidateInternalServiceTokenMiddleware::class,
+            'tenant.context' => RequireTenantContextMiddleware::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

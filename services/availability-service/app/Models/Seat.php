@@ -3,14 +3,17 @@
 namespace App\Models;
 
 use App\Enums\SeatStatus;
+use App\Tenancy\BelongsToTenant;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 
 class Seat extends Model
 {
+    use BelongsToTenant;
     use HasUuids;
 
     protected $fillable = [
+        'tenant_id',
         'event_id',
         'section_id',
         'section_name',

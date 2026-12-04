@@ -3,17 +3,20 @@
 namespace App\Models;
 
 use App\Enums\TicketStatus;
+use App\Tenancy\BelongsToTenant;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Ticket extends Model
 {
+    use BelongsToTenant;
     use HasUuids;
 
     public $timestamps = false;
 
     protected $fillable = [
+        'tenant_id',
         'booking_id',
         'booking_item_id',
         'event_id',

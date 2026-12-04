@@ -13,6 +13,7 @@ use App\Models\BookingItem;
 use App\Models\CompensationRecord;
 use App\Models\OutboxMessage;
 use App\Models\Ticket;
+use App\Tenancy\TenantContext;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -24,10 +25,12 @@ class BookingService
     public function __construct(
         private readonly AvailabilityClientInterface $availabilityClient,
         private readonly TicketGeneratorService $ticketGenerator,
+        private readonly TenantContext $tenantContext,
     ) {}
 
     public function createBooking(CreateBookingDto $dto, ?string $correlationId = null): Booking
     {
+        $tenantId = $this->tenantContext->idOrFail();
         $bookingId = (string) Str::uuid();
         $ttlSeconds = max(30, (int) config('services_internal.booking_ttl_seconds', 600));
         $expiresAt = now()->utc()->addSeconds($ttlSeconds);
@@ -44,7 +47,7 @@ class BookingService
 
         // Step 2: Persist booking + items + outbox in a single DB transaction; compensate on failure (REQ-BKG-04)
         try {
-            return DB::transaction(function () use ($bookingId, $dto, $reservedSeats, $expiresAt, $correlationId): Booking {
+            return DB::transaction(function () use ($tenantId, $bookingId, $dto, $reservedSeats, $expiresAt, $correlationId): Booking {
                 $totalAmountCents = 0;
                 foreach ($reservedSeats as $seat) {
                     $totalAmountCents += (int) ($seat['price_cents'] ?? 0);
@@ -52,6 +55,7 @@ class BookingService
 
                 $booking = Booking::query()->create([
                     'id' => $bookingId,
+                    'tenant_id' => $tenantId,
                     'user_id' => $dto->userId,
                     'event_id' => $dto->eventId,
                     'status' => BookingStatus::PENDING->value,
@@ -67,6 +71,7 @@ class BookingService
                     $seatIds[] = $seatId;
 
                     BookingItem::query()->create([
+                        'tenant_id' => $tenantId,
                         'booking_id' => $booking->id,
                         'seat_id' => $seatId,
                         'section_id' => (string) $seat['section_id'],
@@ -104,7 +109,12 @@ class BookingService
 
     public function getBooking(string $bookingId): Booking
     {
-        return Booking::query()->with('items')->findOrFail($bookingId);
+        $tenantId = $this->tenantContext->idOrFail();
+
+        return Booking::query()
+            ->with('items')
+            ->where('tenant_id', $tenantId)
+            ->findOrFail($bookingId);
     }
 
     /**
@@ -112,8 +122,11 @@ class BookingService
      */
     public function listUserBookings(string $userId): Collection
     {
+        $tenantId = $this->tenantContext->idOrFail();
+
         return Booking::query()
             ->with('items')
+            ->where('tenant_id', $tenantId)
             ->where('user_id', $userId)
             ->orderByDesc('created_at')
             ->get();
@@ -121,9 +134,16 @@ class BookingService
 
     public function cancelBookingManually(string $bookingId, ?string $correlationId = null): Booking
     {
-        return DB::transaction(function () use ($bookingId, $correlationId): Booking {
+        $tenantId = $this->tenantContext->idOrFail();
+
+        return DB::transaction(function () use ($tenantId, $bookingId, $correlationId): Booking {
             /** @var Booking $booking */
-            $booking = Booking::query()->with('items')->where('id', $bookingId)->lockForUpdate()->firstOrFail();
+            $booking = Booking::query()
+                ->with('items')
+                ->where('tenant_id', $tenantId)
+                ->where('id', $bookingId)
+                ->lockForUpdate()
+                ->firstOrFail();
 
             if ($booking->status !== BookingStatus::PENDING) {
                 throw new DomainException(

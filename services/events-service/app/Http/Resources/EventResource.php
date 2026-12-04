@@ -15,6 +15,7 @@ class EventResource extends JsonResource
     {
         return [
             'id' => $this->id,
+            'tenant_id' => $this->tenant_id,
             'organizer_id' => $this->organizer_id,
             'organizer' => OrganizerResource::make($this->whenLoaded('organizer')),
             'title' => $this->title,
