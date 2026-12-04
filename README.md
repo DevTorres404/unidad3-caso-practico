@@ -1,31 +1,37 @@
-# Butaca · Sistema multitenant de reserva y venta de entradas
+# Butaca · Marketplace Multitenant de Reserva y Venta de Entradas
 
-Backend de microservicios Laravel 12 con arquitectura **multitenant aislada por inquilino (*tenant*)**, PostgreSQL 16 por servicio con **Row-Level Security (RLS)**, Redis 7 y RabbitMQ 3.13. Frontend React 19 / Next.js 16 / TypeScript con espacios separados por rol (`USER`, `ADMIN` y `SUPER_ADMIN`).
+Backend de microservicios Laravel 12 con arquitectura **marketplace unificado multitenant**, aislamiento lógico por inquilino (*tenant*), PostgreSQL 16 por servicio con **Row-Level Security (RLS)**, funciones `SECURITY DEFINER` de solo lectura sin PII, Redis 7 y RabbitMQ 3.13. Frontend React 19 / Next.js 16 / TypeScript con catálogo unificado en `/` y espacios aislados por rol (`USER`, `ADMIN` y `SUPER_ADMIN`) a partir de un único acceso en `/ingresar`.
 
 ## Estado
 
-Plataforma **multitenant completa y verificada en Docker** (4 microservicios Laravel 12 + `api-gateway` + frontend React 19 / Next.js 16 standalone + 4 PostgreSQL 16 aislados con RLS estricto + Redis 7 + RabbitMQ 3.13 + 2 workers + 4 schedulers).
+Plataforma **marketplace multitenant completa y verificada en Docker** (4 microservicios Laravel 12 + `api-gateway` + frontend React 19 / Next.js 16 standalone + 4 PostgreSQL 16 aislados con RLS estricto + Redis 7 + RabbitMQ 3.13 + 2 workers + 4 schedulers).
 
-Los checklists verificables están 100% cerrados en [tasks-backend.md](openspec/changes/mvp-ticketing-platform/tasks-backend.md) y [tasks-multitenant.md](openspec/changes/multitenant-support/tasks-multitenant.md). Todas las suites PHPUnit en los 5 servicios (ejecutadas bajo roles `*_app` `NOSUPERUSER NOBYPASSRLS` contra `*_test`), la concurrencia multitenant real, Vitest y Playwright E2E contra `http://localhost:4200` fueron ejecutados y aprobados.
+Los checklists verificables están 100% cerrados en [tasks-backend.md](openspec/changes/mvp-ticketing-platform/tasks-backend.md), [tasks-multitenant.md](openspec/changes/multitenant-support/tasks-multitenant.md) y [tasks-marketplace.md](openspec/changes/unified-marketplace-auth/tasks-marketplace.md). Todas las suites PHPUnit en los 5 servicios (ejecutadas bajo roles `*_app` `NOSUPERUSER NOBYPASSRLS` contra `*_test`), la generación OpenAPI/Swagger, Vitest y Playwright E2E contra `http://localhost:4200` fueron ejecutados y aprobados.
 
-## Arquitectura Multitenant (Shared DB + PostgreSQL RLS)
+## Arquitectura Multitenant y Marketplace Unificado (Shared DB + PostgreSQL RLS)
 
-El aislamiento lógico entre organizaciones (*tenants*) se aplica con **defensa en profundidad en tres capas**:
+El aislamiento lógico entre organizaciones (*tenants*) y la experiencia unificada de marketplace se aplican con **defensa en profundidad en tres capas**:
 
-1. **Frontera HTTP en `api-gateway` (`ResolveTenantMiddleware` + `SimulatedBearerAuthMiddleware`):**
+1. **Frontera HTTP en `api-gateway` (`ResolveTenantMiddleware` + `SimulatedBearerAuthMiddleware` + `MarketplaceController`):**
    - Elimina cualquier encabezado `X-Tenant-Id` entrante del cliente.
-   - Resuelve el inquilino por `X-Tenant-Slug` o por subdominio del encabezado `Host` (ej. `luna-live.localhost`, `arena-pro.localhost`) rechazando conflictos (`400 tenant-header-conflict`), ausencia (`400 tenant-required`), inexistencia (`404 tenant-not-found`) o estado suspendido (`403 tenant-suspended`).
-   - Particiona usuarios y tokens Bearer en Redis (`gateway:tenant:{tenant_id}:user:{email}`, `gateway:tenant:{tenant_id}:token:{sha256}`) y valida `token.tenant_id === resolved_tenant.id` (`403 tenant-mismatch`).
-   - Inyecta `X-Tenant-Id` (UUID canónico) y `X-Tenant-Slug` confiables hacia los microservicios downstream.
+   - Resuelve el contexto de inquilino en tres modos:
+     - **Marketplace unificado:** `GET /api/v1/events` (catálogo consolidado de todos los tenants `ACTIVE`, excluyendo `SUSPENDED`, con filtro opcional `tenant_slug`, `category`, `q`/`search`) y `GET /api/v1/users/{userId}/bookings` (historial consolidado cross-tenant del comprador `USER` enriquecido con `tenant`).
+     - **Auto-resolución contextual:** si el cliente omite `X-Tenant-Slug`, `ResolveTenantMiddleware` resuelve el `tenant_id` propietario desde `event_id`, `booking_id`, `payment_id` o `ticket_code` (vía `/api/v1/internal/marketplace/*`), o bien desde el token del `ADMIN` autenticado en `/api/v1/admin/*` y mutaciones `/api/v1/events*`, rechazando tenants suspendidos con `403 tenant-suspended`.
+     - **Modo explícito single-tenant:** si el cliente envía `X-Tenant-Slug` o subdominio en `Host` (ej. `luna-live.localhost`, `arena-pro.localhost`), valida conflictos (`400 tenant-header-conflict`), inexistencia (`404 tenant-not-found`) o suspensión (`403 tenant-suspended`).
+   - Almacena usuarios y tokens Bearer unificados en Redis (`gateway:user:{email}`, `gateway:token:{sha256}`): `USER` global (`tenant_id = null`), `ADMIN` vinculado a su tenant (`tenant_id` validado `ACTIVE` al autenticar y comparado con `403 tenant-mismatch` ante slugs ajenos) y `SUPER_ADMIN` de plataforma (`tenant_id = null`).
+   - Inyecta `X-Tenant-Id` (UUID canónico) y `X-Tenant-Slug` confiables hacia los microservicios downstream y bloquea todo acceso externo a `/internal/*` (`403`).
 2. **Capa de aplicación (`TenantContext` + Global Scope):**
-   - `RequireTenantContextMiddleware` exige `X-Tenant-Id` válido en todo `/api/v1/*` downstream y ejecuta `SET LOCAL app.current_tenant_id = '<uuid>'` en cada transacción y consulta PostgreSQL.
+   - `RequireTenantContextMiddleware` exige `X-Tenant-Id` válido en todo `/api/v1/*` operativo downstream y ejecuta `SET LOCAL app.current_tenant_id = '<uuid>'` en cada transacción y consulta PostgreSQL.
+   - Los endpoints internos de lectura (`/api/v1/internal/marketplace/*` y `/api/v1/internal/platform/metrics`) están protegidos exclusivamente por `internal.token` (`X-Internal-Service-Token`) y exentos de `tenant.context`.
    - Los consumidores RabbitMQ (`ValidateEventEnvelopeMiddleware` + `TenantConsumerContextMiddleware`) validan el sobre v2 con `tenant_id` (enrutando sobres inválidos a DLQ), establecen `TenantContext` dentro de la transacción y lo limpian en `finally`.
    - Los códigos QR firman 6 segmentos con HMAC-SHA256 vinculados al `tenant_id`: `{tenant_id}|{ticket_code}|{event_id}|{seat_id}|{issued_at}|{hmac_sha256}`.
-3. **Motor PostgreSQL (Shared DB + RLS estricto y separación de roles):**
+3. **Motor PostgreSQL (Shared DB + RLS estricto y funciones `SECURITY DEFINER`):**
    - Todas las tablas de negocio y soporte incluyen `tenant_id UUID NOT NULL` con claves únicas y llaves foráneas compuestas por `tenant_id`, y tienen habilitado `ENABLE ROW LEVEL SECURITY` y `FORCE ROW LEVEL SECURITY`.
    - **Rol de ejecución (`pgsql` → `events_app`, `availability_app`, `bookings_app`, `payments_app`):** configurado como `NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS`. Sin `app.current_tenant_id`, toda lectura retorna `0` filas y toda escritura falla con `SQLSTATE 42501`.
    - **Rol administrativo DDL (`pgsql_admin` → `events_user`, `availability_user`, `bookings_user`, `payments_user`):** reservado exclusivamente para ejecutar migraciones (`php artisan migrate --database=pgsql_admin --force`).
-   - **Agregación de plataforma sin PII:** `GET /api/v1/internal/platform/metrics` consulta funciones PostgreSQL `SECURITY DEFINER` de solo lectura (`platform_*_metrics`) que devuelven únicamente conteos y sumas agrupadas por `tenant_id` sin exponer PII ni otorgar `BYPASSRLS`.
+   - **Funciones `SECURITY DEFINER` de solo lectura:** endurecidas con `SET search_path = public, pg_temp`, `REVOKE ALL FROM PUBLIC` y `GRANT EXECUTE TO *_app` sin exponer PII ni otorgar `BYPASSRLS`:
+     - **Plataforma:** `platform_*_metrics` para agregados globales de `SUPER_ADMIN`.
+     - **Marketplace:** `marketplace_published_events(uuid[], text, text)`, `marketplace_event_sections(uuid)`, `marketplace_event_tenant(uuid)` en `events-service`; `marketplace_user_bookings(uuid)`, `marketplace_booking_owner_tenant(uuid)`, `marketplace_ticket_owner_tenant(text)` en `bookings-service`; `marketplace_payment_owner_tenant(uuid)` en `payments-service`.
 
 ## Preparación local con Docker
 
@@ -65,50 +71,54 @@ El gateway usa Redis para los cinco usuarios simulados y los tokens opacos con v
 
 Los puertos 8001–8004 son únicamente de depuración en loopback. El frontend usa `/api/v1` y Next.js lo reenvía al gateway. Para iniciar el frontend consultar [frontend/README.md](frontend/README.md).
 
-## Tenants demo, roles y experiencias de usuario
+## Tenants demo, autenticación única y shells por rol
 
-El script `.\scripts\seed-demo.ps1` siembra dos organizaciones activas y la cuenta global de plataforma (contraseña para todas las cuentas demo: `password`):
+El script `.\scripts\seed-demo.ps1` siembra dos organizaciones activas y la cuenta global de plataforma (contraseña para todas las cuentas demo: `password`). Todo el acceso web converge en un único formulario en `/ingresar` (con sesión unificada `butaca.session.v3` y redirección automática según rol; `/platform/ingresar` y `/t/{slug}/*` redirigen limpiamente a las rutas canónicas):
 
-| Tenant / Ámbito | Slug | Rol | Correo | Experiencia y restricciones |
-|---|---|---|---|---|
-| **Luna Live Entertainment** | `luna-live` | `USER` | `user1@luna-live.test`, `user2@luna-live.test` | Catálogo `/t/luna-live`, selección de asientos, reservas, pagos y entradas QR. Sin acceso a `/admin/*` ni `/platform/*`. |
-| **Luna Live Entertainment** | `luna-live` | `ADMIN` | `admin@luna-live.test` | Panel `/t/luna-live/admin`: gestión de eventos/localidades, `/t/luna-live/admin/ventas` y pestaña «Boletos vendidos». **No puede comprar ni pagar** (`403 role-forbidden-purchase` en backend y redirección automática fuera de rutas de compra). |
-| **Arena Pro Deportes & Shows** | `arena-pro` | `USER` | `user1@arena-pro.test`, `user2@arena-pro.test` | Catálogo `/t/arena-pro` y flujo completo de compra aislado de `luna-live`. |
-| **Arena Pro Deportes & Shows** | `arena-pro` | `ADMIN` | `admin@arena-pro.test` | Panel `/t/arena-pro/admin` (eventos, ventas y boletos emitidos exclusivamente de `arena-pro`). |
-| **Consola Global** | *(plataforma)* | `SUPER_ADMIN` | `superadmin@platform.local` | Consola `/platform/ingresar` → `/platform` y `/platform/tenants/{tenantId}`: KPIs globales, métricas por tenant sin PII y creación/suspensión/activación de tenants. Sin compra ni edición de eventos de tenant. |
+| Ámbito / Tenant | Rol | Correo | Experiencia, rutas y restricciones |
+|---|---|---|---|
+| **Marketplace Global** | `USER` | `user1@luna-live.test`, `user2@luna-live.test`, `user1@arena-pro.test`, `user2@arena-pro.test` | `tenant_id = null`. Catálogo unificado `/` con badges del organizador, compra en cualquier tenant `ACTIVE` (`/eventos/[id]`, `/reservas/[id]`, QR SVG) e historial consolidado cross-tenant en `/mis-reservas`. Sin acceso a `/admin/*` ni `/platform/*`. |
+| **Luna Live Entertainment** (`luna-live`) | `ADMIN` | `admin@luna-live.test` | Redirección automática a `/admin` (`AdminShell` estricto sin `TenantSwitcher` ni enlaces de compra). Gestión de eventos/localidades, `/admin/ventas` y pestaña «Boletos vendidos» exclusivamente de `luna-live`. **No puede comprar ni pagar** (`403 role-forbidden-purchase`). |
+| **Arena Pro Deportes & Shows** (`arena-pro`) | `ADMIN` | `admin@arena-pro.test` | Redirección automática a `/admin` (`AdminShell` estricto sin `TenantSwitcher` ni enlaces de compra). Eventos, ventas y boletos emitidos exclusivamente de `arena-pro`. |
+| **Consola Global** | `SUPER_ADMIN` | `superadmin@platform.local` | Redirección automática a `/platform` (`PlatformShell` estricto sin `TenantSwitcher` ni enlaces de compra). KPIs globales, métricas por tenant sin PII (`/platform/tenants/{tenantId}`) y creación/suspensión/activación de tenants. |
 
-### Ejemplos `curl` con `X-Tenant-Slug` y subdominio
+### Ejemplos `curl` en modo marketplace y single-tenant
 
 ```powershell
-# 1. Listar organizaciones activas (sin X-Tenant-Slug)
+# 1. Listar organizaciones activas
 curl.exe -s http://localhost:8000/api/v1/tenants
 
-# 2. Consultar catálogo de luna-live mediante encabezado X-Tenant-Slug
+# 2. Catálogo unificado del marketplace (sin X-Tenant-Slug; excluye tenants suspendidos)
+curl.exe -s "http://localhost:8000/api/v1/events?page=1&per_page=12"
+
+# 3. Filtrar marketplace por organización o usar modo single-tenant explícito
+curl.exe -s "http://localhost:8000/api/v1/events?tenant_slug=arena-pro"
 curl.exe -s -H "X-Tenant-Slug: luna-live" http://localhost:8000/api/v1/events
 
-# 3. Consultar catálogo de arena-pro mediante subdominio en Host
-curl.exe -s -H "Host: arena-pro.localhost:8000" http://localhost:8000/api/v1/events
-
-# 4. Iniciar sesión como USER en luna-live y crear una reserva
+# 4. Login unificado en /api/v1/auth/login (resuelve USER global, ADMIN por tenant o SUPER_ADMIN)
 curl.exe -s -X POST http://localhost:8000/api/v1/auth/login `
-  -H "Content-Type: application/json" -H "X-Tenant-Slug: luna-live" `
+  -H "Content-Type: application/json" `
   -d '{"email":"user1@luna-live.test","password":"password"}'
 
-# 5. Consultar ventas como ADMIN en luna-live
-curl.exe -s -H "X-Tenant-Slug: luna-live" -H "Authorization: Bearer <ADMIN_TOKEN>" `
+# 5. Consultar historial consolidado cross-tenant como USER (sin X-Tenant-Slug)
+curl.exe -s -H "Authorization: Bearer <USER_TOKEN>" `
+  "http://localhost:8000/api/v1/users/10000000-0000-4000-8000-000000000102/bookings"
+
+# 6. Consultar ventas como ADMIN (auto-resuelve tenant desde el token Bearer)
+curl.exe -s -H "Authorization: Bearer <ADMIN_TOKEN>" `
   "http://localhost:8000/api/v1/admin/bookings?page=1&per_page=20"
 
-# 6. Iniciar sesión como SUPER_ADMIN y consultar métricas globales de plataforma
-curl.exe -s -X POST http://localhost:8000/api/v1/platform/auth/login `
+# 7. Iniciar sesión como SUPER_ADMIN (por /auth/login o alias /platform/auth/login) y consultar métricas globales
+curl.exe -s -X POST http://localhost:8000/api/v1/auth/login `
   -H "Content-Type: application/json" `
   -d '{"email":"superadmin@platform.local","password":"password"}'
 curl.exe -s -H "Authorization: Bearer <SUPER_ADMIN_TOKEN>" `
   http://localhost:8000/api/v1/platform/metrics/overview
 ```
 
-1. `POST /api/v1/auth/login` (con `X-Tenant-Slug` o subdominio) emite un token Bearer vinculado al `tenant_id`.
-2. `POST /api/v1/bookings` (exclusivo para `USER`) bloquea asientos en `availability-service` bajo `TenantContext` + RLS con TTL de 600 s.
-3. `POST /api/v1/payments` (exclusivo para `USER`) valida la reserva y publica `payment.approved` o `payment.rejected` en RabbitMQ con sobre v2 (`tenant_id`).
+1. `POST /api/v1/auth/login` autentica cualquier rol en un solo endpoint y emite un token Bearer en Redis (`USER` global con `tenant_id = null`, `ADMIN` vinculado a un tenant `ACTIVE`, `SUPER_ADMIN` de plataforma). `POST /api/v1/platform/auth/login` se mantiene como alias compatible.
+2. `POST /api/v1/bookings` (exclusivo para `USER`) auto-resuelve el tenant por `event_id` cuando se omite `X-Tenant-Slug` y bloquea asientos en `availability-service` bajo `TenantContext` + RLS con TTL de 600 s.
+3. `POST /api/v1/payments` (exclusivo para `USER`) auto-resuelve el tenant por `booking_id`, valida la reserva y publica `payment.approved` o `payment.rejected` en RabbitMQ con sobre v2 (`tenant_id`).
 4. `bookings-worker` confirma la reserva y emite boletos con código QR de 6 segmentos firmados con `tenant_id`.
 
 Reenviar la misma `Idempotency-Key` y payload dentro del mismo tenant devuelve `200`; cambiar el payload devuelve `409`. Usar la misma `Idempotency-Key` en dos tenants distintos no colisiona (`201` en ambos). Ante `503`, conservar clave y payload al reintentar y respetar `Retry-After`.
@@ -117,9 +127,7 @@ El importe siempre se contrasta contra la reserva, la identidad proviene del gat
 
 ## Documentación OpenAPI
 
-`node scripts/generate-api-contracts.mjs` genera contratos JSON y atributos PHP desde una fuente común. Los snapshots están en `docs/openapi/` y se copian a `storage/api-docs/` para Swagger. Cada servicio tiene `l5-swagger` configurado en `/api/docs`; el gateway agrega únicamente los contratos públicos y sus endpoints de autenticación. Los contratos internos aparecen solo en el servicio propietario.
-
-La generación alternativa con `php artisan l5-swagger:generate` requiere acceso de lectura convencional a los archivos PHP. En el entorno restringido de esta sesión, PHP devuelve `is_readable=false` incluso sobre archivos que puede cargar, por lo que esa ruta de generación no pudo validarse. Los snapshots no dependen de esa operación.
+`node scripts/generate-api-contracts.mjs` genera contratos JSON y atributos PHP (`app/OpenApi/ApiSpec.php`) desde una fuente común. Los snapshots están en `docs/openapi/` y en `storage/api-docs/` de cada servicio. Al ejecutar `php artisan l5-swagger:generate` en los cinco contenedores (`ticketing-api-gateway`, `ticketing-events-service`, `ticketing-availability-service`, `ticketing-bookings-service`, `ticketing-payments-service`), Swagger queda disponible en `http://localhost:8000/api/docs` (`200 OK`); el gateway expone los contratos públicos, marketplace y de autenticación unificada, mientras los endpoints `/internal/*` y `/internal/marketplace/*` permanecen únicamente en sus servicios propietarios.
 
 ## Pruebas
 
@@ -174,6 +182,6 @@ Si el equipo corre Docker Desktop en Windows o macOS y aún se percibe lentitud 
 
 ## Validación realizada en Docker
 
-- **PHPUnit multitenant + RLS en los 5 contenedores (PostgreSQL `*_test` con roles `*_app` `NOSUPERUSER NOBYPASSRLS`):** **89 pruebas / 822 assertions aprobadas, 0 fallos, 0 omitidas** (`api-gateway` 24/317, `events-service` 16/133, `availability-service` 15/101, `bookings-service` 19/173, `payments-service` 15/98).
+- **PHPUnit multitenant + RLS + Marketplace en los 5 contenedores (PostgreSQL `*_test` con roles `*_app` `NOSUPERUSER NOBYPASSRLS`):** **96 pruebas / 923 assertions aprobadas, 0 fallos, 0 omitidas** (`api-gateway` 28/379, `events-service` 17/150, `availability-service` 15/101, `bookings-service` 20/188, `payments-service` 16/105).
 - **Concurrencia multitenant real (PostgreSQL + Redis + Gateway):** misma `Idempotency-Key` simultánea en `luna-live` y `arena-pro` (`201` en ambos sin colisión), 10 reservas simultáneas por un mismo asiento (`1` `201 Created`, `9` `409 Conflict`, `1` único registro SQL activo), 8 reservas cruzadas `[S1, S2]` vs `[S2, S1]` (`1` `201`, `7` `409`, `0` deadlocks `40P01`) y `lock_timeout = 3s` (`503 Service Unavailable` + `Retry-After: 2`, `0` reservas huérfanas).
-- **Frontend (Vitest + Playwright E2E contra `http://localhost:4200`):** Vitest **18 archivos / 87 pruebas aprobadas** (`0` fallos); ESLint y `next typegen && tsc --noEmit` sin errores; Playwright E2E **3/3 flujos aprobados** (`USER` compra en `luna-live` y cambio a `arena-pro` sin fuga de sesión; `ADMIN` redirigido fuera de compra con vistas `/t/luna-live/admin/ventas` y «Boletos vendidos»; `SUPER_ADMIN` en `/platform` con KPIs globales, drill-down por tenant y ciclo crear/suspender/activar).
+- **Frontend (Vitest + Playwright E2E contra `http://localhost:4200`):** Vitest **20 archivos / 93 pruebas aprobadas** (`0` fallos, `0` omitidas); ESLint, `next typegen && tsc --noEmit` y `npm run build` sin errores; Playwright E2E **4/4 flujos aprobados** (catálogo unificado `/` con `Luna Live` y `Arena Pro` excluyendo suspendidos, compra cross-tenant de `USER` con historial consolidado `/mis-reservas`, aislamiento de `ADMIN` en `/admin/*` y `SUPER_ADMIN` en `/platform/*` sin `TenantSwitcher` ni enlaces de compra, y redirecciones limpias desde `/t/luna-live/*`).

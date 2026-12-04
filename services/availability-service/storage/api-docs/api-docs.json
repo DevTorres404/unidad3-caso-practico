@@ -2,7 +2,7 @@
     "openapi": "3.1.0",
     "info": {
         "title": "Butaca · availability-service",
-        "description": "Multitenant event ticketing API with PostgreSQL RLS isolation, RBAC enforcement, and RFC 7807 error contracts.",
+        "description": "Unified multitenant marketplace event ticketing API with PostgreSQL RLS isolation, SECURITY DEFINER marketplace views, RBAC enforcement, and RFC 7807 error contracts.",
         "version": "1.0.0"
     },
     "servers": [
@@ -16,7 +16,7 @@
                 "tags": [
                     "Availability"
                 ],
-                "summary": "List seats for an event",
+                "summary": "List seats for an event (gateway auto-resolves tenant by eventId)",
                 "operationId": "e37cb2ac55dc070bef208a926a7414cb",
                 "parameters": [
                     {
@@ -163,7 +163,7 @@
                 "tags": [
                     "Availability"
                 ],
-                "summary": "Get seat availability summary per section",
+                "summary": "Get seat availability summary per section (gateway auto-resolves tenant by eventId)",
                 "operationId": "a26744fa7ead14e302c6836eb363cd92",
                 "parameters": [
                     {

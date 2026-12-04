@@ -6,7 +6,7 @@ import { readSession } from "@/lib/session";
 
 describe("Register", () => {
   it("registers a new account, stores an expiring session, and redirects", async () => {
-    navigation.search = "next=%2Ft%2Fluna-live%2Freservas%2Fb-2";
+    navigation.search = "next=%2Freservas%2Fb-2";
     const fetcher = vi.fn().mockResolvedValue(
       Response.json(
         {
@@ -18,8 +18,8 @@ describe("Register", () => {
             name: "María Gómez",
             email: "maria@ticketing.test",
             role: "USER",
-            tenant_id: "10000000-0000-4000-8000-000000000001",
-            tenant_slug: "luna-live",
+            tenant_id: null,
+            tenant_slug: null,
           },
         },
         { status: 201 },
@@ -41,12 +41,11 @@ describe("Register", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Crear cuenta" }));
     await waitFor(() =>
-      expect(navigation.router.replace).toHaveBeenCalledWith(
-        "/t/luna-live/reservas/b-2",
-      ),
+      expect(navigation.router.replace).toHaveBeenCalledWith("/reservas/b-2"),
     );
     expect(readSession()?.token).toBe("registered-token");
     expect(readSession()?.user.email).toBe("maria@ticketing.test");
+    expect(readSession()?.user.tenant_slug).toBeNull();
     expect(readSession()!.expiresAt).toBeGreaterThan(Date.now() + 3500000);
   });
 

@@ -50,45 +50,52 @@ const updateTenantBody = {
 /**
  * Tuple format:
  * [method, route, summary, body, access, query, responseSchema, tags]
- * access: 'public' | 'tenant_public' | 'tenant_user' | 'tenant_customer' | 'tenant_admin' | 'platform_public' | 'platform_admin' | 'internal' | 'internal_platform'
+ * access: 'public' | 'marketplace_public' | 'tenant_public' | 'tenant_user' | 'tenant_customer' | 'tenant_admin' | 'platform_public' | 'platform_admin' | 'internal' | 'internal_platform' | 'internal_marketplace'
  */
 const serviceContracts = {
   'events-service': [
-    ['get', '/events', 'List published events for active tenant', null, 'tenant_public', { q: 'string', category: 'CONCERT|SPORTS|SHOW', from: 'date-time', to: 'date-time', page: 'integer', per_page: 'integer' }, null, ['Events']],
-    ['post', '/events', 'Create draft event (ADMIN)', eventBody, 'tenant_admin', {}, 'Event', ['Events']],
-    ['get', '/events/{eventId}', 'Get event details with sections', null, 'tenant_public', {}, 'Event', ['Events']],
+    ['get', '/events', 'List published events for active tenant (gateway aggregates marketplace when X-Tenant-Slug is omitted)', null, 'tenant_public', { q: 'string', category: 'CONCERT|SPORTS|SHOW', from: 'date-time', to: 'date-time', page: 'integer', per_page: 'integer' }, null, ['Events']],
+    ['post', '/events', 'Create draft event (ADMIN, auto-resolved from ADMIN token if X-Tenant-Slug omitted)', eventBody, 'tenant_admin', {}, 'Event', ['Events']],
+    ['get', '/events/{eventId}', 'Get event details with sections (gateway auto-resolves tenant by eventId)', null, 'tenant_public', {}, 'Event', ['Events']],
     ['put', '/events/{eventId}', 'Update, publish, or cancel event (ADMIN)', eventUpdateBody, 'tenant_admin', {}, 'Event', ['Events']],
     ['delete', '/events/{eventId}', 'Delete draft or cancel published event (ADMIN)', null, 'tenant_admin', {}, null, ['Events']],
-    ['get', '/events/{eventId}/sections', 'List event sections', null, 'tenant_public', {}, null, ['Sections']],
+    ['get', '/events/{eventId}/sections', 'List event sections (gateway auto-resolves tenant by eventId)', null, 'tenant_public', {}, null, ['Sections']],
     ['post', '/events/{eventId}/sections', 'Create event section (ADMIN)', sectionBody, 'tenant_admin', {}, null, ['Sections']],
     ['put', '/events/{eventId}/sections/{sectionId}', 'Update event section (ADMIN)', sectionBody, 'tenant_admin', {}, null, ['Sections']],
     ['delete', '/events/{eventId}/sections/{sectionId}', 'Delete event section (ADMIN)', null, 'tenant_admin', {}, null, ['Sections']],
+    ['get', '/internal/marketplace/events', 'Internal marketplace non-PII published events across active tenants (SECURITY DEFINER)', null, 'internal_marketplace', { tenant_ids: 'uuid[]', category: 'CONCERT|SPORTS|SHOW', search: 'string', page: 'integer', per_page: 'integer' }, null, ['Marketplace Internal']],
+    ['get', '/internal/marketplace/events/{eventId}/tenant', 'Internal lookup of owning tenant_id for an eventId', null, 'internal_marketplace', {}, null, ['Marketplace Internal']],
+    ['get', '/internal/marketplace/events/{eventId}/sections', 'Internal lookup of event sections across tenants', null, 'internal_marketplace', {}, null, ['Marketplace Internal']],
     ['get', '/internal/platform/metrics', 'Internal non-PII event metrics across tenants', null, 'internal_platform', { tenant_id: 'uuid' }, null, ['Platform Internal']],
   ],
   'availability-service': [
-    ['get', '/events/{eventId}/seats', 'List seats for an event', null, 'tenant_public', { status: 'AVAILABLE|RESERVED|SOLD', section_id: 'uuid' }, null, ['Availability']],
-    ['get', '/events/{eventId}/availability/summary', 'Get seat availability summary per section', null, 'tenant_public', {}, null, ['Availability']],
+    ['get', '/events/{eventId}/seats', 'List seats for an event (gateway auto-resolves tenant by eventId)', null, 'tenant_public', { status: 'AVAILABLE|RESERVED|SOLD', section_id: 'uuid' }, null, ['Availability']],
+    ['get', '/events/{eventId}/availability/summary', 'Get seat availability summary per section (gateway auto-resolves tenant by eventId)', null, 'tenant_public', {}, null, ['Availability']],
     ['post', '/internal/seats/reserve', 'Atomically reserve seats for a booking', { event_id: 'uuid', booking_id: 'uuid', user_id: 'uuid', seat_ids: 'uuid[]', expires_at: 'date-time' }, 'internal', {}, null, ['Availability Internal']],
     ['post', '/internal/seats/confirm', 'Confirm reserved seats as sold', { booking_id: 'uuid', seat_ids: 'uuid[]', confirmed_at: 'date-time' }, 'internal', {}, null, ['Availability Internal']],
     ['post', '/internal/seats/release', 'Release reserved or sold seats', { booking_id: 'uuid', seat_ids: 'uuid[]', reason: 'BOOKING_CANCELLED|BOOKING_EXPIRED|PAYMENT_REJECTED|COMPENSATION|EVENT_CANCELLED' }, 'internal', {}, null, ['Availability Internal']],
     ['get', '/internal/platform/metrics', 'Internal non-PII seat metrics across tenants', null, 'internal_platform', { tenant_id: 'uuid' }, null, ['Platform Internal']],
   ],
   'bookings-service': [
-    ['post', '/bookings', 'Create temporary reservation (USER only, TTL 600s)', { event_id: 'uuid', seat_ids: 'uuid[]' }, 'tenant_customer_idempotent', {}, 'Booking', ['Bookings']],
-    ['get', '/bookings/{bookingId}', 'Get booking details', null, 'tenant_user', {}, 'Booking', ['Bookings']],
-    ['get', '/users/{userId}/bookings', 'List bookings for user', null, 'tenant_user', {}, null, ['Bookings']],
-    ['post', '/bookings/{bookingId}/cancel', 'Cancel PENDING booking (USER only)', null, 'tenant_customer', {}, 'Booking', ['Bookings']],
-    ['get', '/bookings/{bookingId}/tickets', 'List digital QR tickets for CONFIRMED booking', null, 'tenant_user', {}, null, ['Tickets']],
-    ['get', '/tickets/{ticketCode}', 'Get digital QR ticket by code', null, 'tenant_user', {}, 'Ticket', ['Tickets']],
-    ['get', '/admin/bookings', 'List tenant-scoped bookings for organizer admin', null, 'tenant_admin', { page: 'integer', per_page: 'integer', event_id: 'uuid', status: 'PENDING|CONFIRMED|CANCELLED|EXPIRED', from: 'date-time', to: 'date-time' }, 'AdminBookingSummary', ['Admin Sales']],
-    ['get', '/admin/events/{eventId}/tickets', 'List issued and voided tickets for a tenant event', null, 'tenant_admin', { page: 'integer', per_page: 'integer', status: 'ISSUED|VOIDED' }, 'AdminEventTicket', ['Admin Sales']],
+    ['post', '/bookings', 'Create temporary reservation (USER only, TTL 600s; gateway auto-resolves tenant by event_id)', { event_id: 'uuid', seat_ids: 'uuid[]' }, 'tenant_customer_idempotent', {}, 'Booking', ['Bookings']],
+    ['get', '/bookings/{bookingId}', 'Get booking details (gateway auto-resolves tenant by bookingId)', null, 'tenant_user', {}, 'Booking', ['Bookings']],
+    ['get', '/users/{userId}/bookings', 'List bookings for user (gateway consolidates cross-tenant history when X-Tenant-Slug is omitted)', null, 'tenant_user', {}, null, ['Bookings']],
+    ['post', '/bookings/{bookingId}/cancel', 'Cancel PENDING booking (USER only; gateway auto-resolves tenant by bookingId)', null, 'tenant_customer', {}, 'Booking', ['Bookings']],
+    ['get', '/bookings/{bookingId}/tickets', 'List digital QR tickets for CONFIRMED booking (gateway auto-resolves tenant by bookingId)', null, 'tenant_user', {}, null, ['Tickets']],
+    ['get', '/tickets/{ticketCode}', 'Get digital QR ticket by code (gateway auto-resolves tenant by ticketCode)', null, 'tenant_user', {}, 'Ticket', ['Tickets']],
+    ['get', '/admin/bookings', 'List tenant-scoped bookings for organizer admin (auto-resolved from ADMIN token)', null, 'tenant_admin', { page: 'integer', per_page: 'integer', event_id: 'uuid', status: 'PENDING|CONFIRMED|CANCELLED|EXPIRED', from: 'date-time', to: 'date-time' }, 'AdminBookingSummary', ['Admin Sales']],
+    ['get', '/admin/events/{eventId}/tickets', 'List issued and voided tickets for a tenant event (ADMIN)', null, 'tenant_admin', { page: 'integer', per_page: 'integer', status: 'ISSUED|VOIDED' }, 'AdminEventTicket', ['Admin Sales']],
     ['get', '/internal/bookings/{bookingId}', 'Internal booking lookup for payments-service', null, 'internal', {}, 'Booking', ['Bookings Internal']],
+    ['get', '/internal/marketplace/users/{userId}/bookings', 'Internal cross-tenant buyer booking history (SECURITY DEFINER)', null, 'internal_marketplace', {}, null, ['Marketplace Internal']],
+    ['get', '/internal/marketplace/bookings/{bookingId}/tenant', 'Internal lookup of owning tenant_id for a bookingId', null, 'internal_marketplace', {}, null, ['Marketplace Internal']],
+    ['get', '/internal/marketplace/tickets/{ticketCode}/tenant', 'Internal lookup of owning tenant_id for a ticketCode', null, 'internal_marketplace', {}, null, ['Marketplace Internal']],
     ['get', '/internal/platform/metrics', 'Internal non-PII booking and ticket metrics across tenants', null, 'internal_platform', { tenant_id: 'uuid' }, null, ['Platform Internal']],
   ],
   'payments-service': [
-    ['post', '/payments', 'Register simulated payment (USER only, rejection also returns 201)', { booking_id: 'uuid', amount_cents: 'integer', currency: 'USD', payment_method: 'SIMULATED_CARD|SIMULATED_WALLET|SIMULATED_TRANSFER', simulation_mode: '?AUTO|APPROVE|REJECT' }, 'tenant_customer_idempotent', {}, 'Payment', ['Payments']],
-    ['get', '/payments/{paymentId}', 'Get payment details', null, 'tenant_user', {}, 'Payment', ['Payments']],
-    ['get', '/bookings/{bookingId}/payments', 'List payments for a booking', null, 'tenant_user', {}, null, ['Payments']],
+    ['post', '/payments', 'Register simulated payment (USER only; gateway auto-resolves tenant by booking_id)', { booking_id: 'uuid', amount_cents: 'integer', currency: 'USD', payment_method: 'SIMULATED_CARD|SIMULATED_WALLET|SIMULATED_TRANSFER', simulation_mode: '?AUTO|APPROVE|REJECT' }, 'tenant_customer_idempotent', {}, 'Payment', ['Payments']],
+    ['get', '/payments/{paymentId}', 'Get payment details (gateway auto-resolves tenant by paymentId)', null, 'tenant_user', {}, 'Payment', ['Payments']],
+    ['get', '/bookings/{bookingId}/payments', 'List payments for a booking (gateway auto-resolves tenant by bookingId)', null, 'tenant_user', {}, null, ['Payments']],
+    ['get', '/internal/marketplace/payments/{paymentId}/tenant', 'Internal lookup of owning tenant_id for a paymentId', null, 'internal_marketplace', {}, null, ['Marketplace Internal']],
     ['get', '/internal/platform/metrics', 'Internal non-PII payment and revenue metrics across tenants', null, 'internal_platform', { tenant_id: 'uuid' }, null, ['Platform Internal']],
   ],
 };
@@ -96,10 +103,12 @@ const serviceContracts = {
 const gatewayOnlyRoutes = [
   ['get', '/tenants', 'List active tenants', null, 'public', {}, 'Tenant', ['Tenants']],
   ['get', '/tenants/{slug}', 'Get active tenant metadata by slug', null, 'public', {}, 'Tenant', ['Tenants']],
-  ['post', '/auth/login', 'Tenant-scoped login (demo password: password)', { email: 'string', password: 'string' }, 'tenant_public', {}, 'AuthSession', ['Authentication']],
-  ['post', '/auth/register', 'Register customer account (USER) in active tenant', { name: 'string', email: 'string', password: 'string', password_confirmation: 'string' }, 'tenant_public', {}, 'AuthSession', ['Authentication']],
-  ['get', '/auth/me', 'Get authenticated user profile (includes tenant_id and tenant_slug)', null, 'tenant_user', {}, 'AuthUser', ['Authentication']],
-  ['post', '/platform/auth/login', 'Platform SUPER_ADMIN login (superadmin@platform.local)', { email: 'string', password: 'string' }, 'platform_public', {}, 'AuthSession', ['Platform Admin']],
+  ['post', '/auth/login', 'Unified authentication for USER (global), ADMIN (tenant-bound), and SUPER_ADMIN (platform) (demo password: password)', { email: 'string', password: 'string' }, 'public', {}, 'AuthSession', ['Authentication']],
+  ['post', '/auth/register', 'Register global customer account (USER, tenant_id=null)', { name: 'string', email: 'string', password: 'string', password_confirmation: 'string' }, 'public', {}, 'AuthSession', ['Authentication']],
+  ['get', '/auth/me', 'Get authenticated user profile (USER, ADMIN with tenant_id/tenant_slug, or SUPER_ADMIN)', null, 'gateway_user', {}, 'AuthUser', ['Authentication']],
+  ['get', '/events', 'Unified marketplace catalog across active tenants (optional tenant_slug filter or X-Tenant-Slug single-tenant mode)', null, 'marketplace_public', { tenant_slug: 'string', q: 'string', search: 'string', category: 'CONCERT|SPORTS|SHOW', from: 'date-time', to: 'date-time', page: 'integer', per_page: 'integer' }, null, ['Events']],
+  ['get', '/users/{userId}/bookings', 'Consolidated cross-tenant booking history for global USER owner (enriched with tenant metadata)', null, 'marketplace_user', {}, null, ['Bookings']],
+  ['post', '/platform/auth/login', 'Platform SUPER_ADMIN login alias (superadmin@platform.local)', { email: 'string', password: 'string' }, 'platform_public', {}, 'AuthSession', ['Platform Admin']],
   ['get', '/platform/tenants', 'List all registered tenants (SUPER_ADMIN)', null, 'platform_admin', {}, 'Tenant', ['Platform Admin']],
   ['post', '/platform/tenants', 'Create a new tenant (SUPER_ADMIN)', createTenantBody, 'platform_admin', {}, 'Tenant', ['Platform Admin']],
   ['patch', '/platform/tenants/{tenantId}', 'Update tenant metadata or status ACTIVE/SUSPENDED (SUPER_ADMIN)', updateTenantBody, 'platform_admin', {}, 'Tenant', ['Platform Admin']],
@@ -386,9 +395,10 @@ function errorDescription(code) {
   }
 }
 
+const gatewayOverrideKeys = new Set(gatewayOnlyRoutes.map(([m, r]) => `${m}:${r}`));
 const gatewayProxiedContracts = Object.values(serviceContracts)
   .flat()
-  .filter((row) => !['internal', 'internal_platform'].includes(row[4]));
+  .filter((row) => !['internal', 'internal_platform', 'internal_marketplace'].includes(row[4]) && !gatewayOverrideKeys.has(`${row[0]}:${row[1]}`));
 
 const configs = [
   ...Object.entries(serviceContracts),
@@ -402,7 +412,7 @@ for (const [service, rows] of configs) {
     info: {
       title: `Butaca · ${service}`,
       version: '1.0.0',
-      description: 'Multitenant event ticketing API with PostgreSQL RLS isolation, RBAC enforcement, and RFC 7807 error contracts.',
+      description: 'Unified multitenant marketplace event ticketing API with PostgreSQL RLS isolation, SECURITY DEFINER marketplace views, RBAC enforcement, and RFC 7807 error contracts.',
     },
     servers: [{ url: '/' }],
     paths: {},
@@ -415,14 +425,14 @@ for (const [service, rows] of configs) {
     },
   };
 
-  let php = `<?php\n\nnamespace App\\OpenApi;\n\nuse OpenApi\\Attributes as OA;\n\n#[OA\\Info(title: ${quote('Butaca · ' + service)}, version: '1.0.0', description: 'Multitenant event ticketing API with PostgreSQL RLS isolation, RBAC enforcement, and RFC 7807 error contracts.')]\n#[OA\\Server(url: '/')]\n#[OA\\SecurityScheme(securityScheme: 'bearerAuth', type: 'http', scheme: 'bearer')]\n#[OA\\SecurityScheme(securityScheme: 'internalToken', type: 'apiKey', in: 'header', name: 'X-Internal-Service-Token')]\n${renderPhpSchemas(schemas)}\nclass ApiSpec\n{\n`;
+  let php = `<?php\n\nnamespace App\\OpenApi;\n\nuse OpenApi\\Attributes as OA;\n\n#[OA\\Info(title: ${quote('Butaca · ' + service)}, version: '1.0.0', description: 'Unified multitenant marketplace event ticketing API with PostgreSQL RLS isolation, SECURITY DEFINER marketplace views, RBAC enforcement, and RFC 7807 error contracts.')]\n#[OA\\Server(url: '/')]\n#[OA\\SecurityScheme(securityScheme: 'bearerAuth', type: 'http', scheme: 'bearer')]\n#[OA\\SecurityScheme(securityScheme: 'internalToken', type: 'apiKey', in: 'header', name: 'X-Internal-Service-Token')]\n${renderPhpSchemas(schemas)}\nclass ApiSpec\n{\n`;
 
   rows.forEach(([method, route, summary, body, access, query = {}, responseSchema = null, tags = []], index) => {
-    const isInternal = access === 'internal' || access === 'internal_platform';
-    const isTenantScoped = !['public', 'platform_public', 'platform_admin', 'internal_platform'].includes(access);
+    const isInternal = ['internal', 'internal_platform', 'internal_marketplace'].includes(access);
+    const isTenantScoped = !['public', 'gateway_user', 'platform_public', 'platform_admin', 'internal_platform', 'internal_marketplace'].includes(access);
     const isIdempotent = access === 'tenant_customer_idempotent';
-    const requiresUser = ['tenant_user', 'tenant_customer', 'tenant_customer_idempotent', 'tenant_admin'].includes(access);
-    const requiresBearer = gateway && ['tenant_user', 'tenant_customer', 'tenant_customer_idempotent', 'tenant_admin', 'platform_admin'].includes(access);
+    const requiresUser = ['gateway_user', 'marketplace_user', 'tenant_user', 'tenant_customer', 'tenant_customer_idempotent', 'tenant_admin'].includes(access);
+    const requiresBearer = gateway && ['gateway_user', 'marketplace_user', 'tenant_user', 'tenant_customer', 'tenant_customer_idempotent', 'tenant_admin', 'platform_admin'].includes(access);
 
     const phpParams = [];
     const jsonParams = [];
@@ -435,8 +445,9 @@ for (const [service, rows] of configs) {
 
     if (isTenantScoped) {
       if (gateway) {
-        phpParams.push("new OA\\Parameter(name: 'X-Tenant-Slug', in: 'header', required: false, description: 'Tenant slug identifier (e.g. luna-live, arena-pro). Required unless resolved from host subdomain.', schema: new OA\\Schema(type: 'string'), example: 'luna-live')");
-        jsonParams.push({ name: 'X-Tenant-Slug', in: 'header', required: false, description: 'Tenant slug identifier (e.g. luna-live, arena-pro). Required unless resolved from host subdomain.', schema: { type: 'string' }, example: 'luna-live' });
+        const slugDesc = 'Optional tenant slug identifier (e.g. luna-live, arena-pro). Omit for unified marketplace mode or contextual auto-resolution by event/booking/payment/ticket or ADMIN token.';
+        phpParams.push(`new OA\\Parameter(name: 'X-Tenant-Slug', in: 'header', required: false, description: ${quote(slugDesc)}, schema: new OA\\Schema(type: 'string'), example: 'luna-live')`);
+        jsonParams.push({ name: 'X-Tenant-Slug', in: 'header', required: false, description: slugDesc, schema: { type: 'string' }, example: 'luna-live' });
       } else {
         phpParams.push("new OA\\Parameter(name: 'X-Tenant-Id', in: 'header', required: true, description: 'Trusted tenant UUID propagated by api-gateway.', schema: new OA\\Schema(type: 'string', format: 'uuid'))");
         jsonParams.push({ name: 'X-Tenant-Id', in: 'header', required: true, description: 'Trusted tenant UUID propagated by api-gateway.', schema: { type: 'string', format: 'uuid' } });

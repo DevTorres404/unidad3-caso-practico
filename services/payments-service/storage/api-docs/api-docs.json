@@ -2,7 +2,7 @@
     "openapi": "3.1.0",
     "info": {
         "title": "Butaca · payments-service",
-        "description": "Multitenant event ticketing API with PostgreSQL RLS isolation, RBAC enforcement, and RFC 7807 error contracts.",
+        "description": "Unified multitenant marketplace event ticketing API with PostgreSQL RLS isolation, SECURITY DEFINER marketplace views, RBAC enforcement, and RFC 7807 error contracts.",
         "version": "1.0.0"
     },
     "servers": [
@@ -16,7 +16,7 @@
                 "tags": [
                     "Payments"
                 ],
-                "summary": "Register simulated payment (USER only, rejection also returns 201)",
+                "summary": "Register simulated payment (USER only; gateway auto-resolves tenant by booking_id)",
                 "operationId": "36b95aa8de85f85d4866c7f3e333f515",
                 "parameters": [
                     {
@@ -229,7 +229,7 @@
                 "tags": [
                     "Payments"
                 ],
-                "summary": "Get payment details",
+                "summary": "Get payment details (gateway auto-resolves tenant by paymentId)",
                 "operationId": "206760e62a1a8b369ebee075dec0c0e5",
                 "parameters": [
                     {
@@ -383,7 +383,7 @@
                 "tags": [
                     "Payments"
                 ],
-                "summary": "List payments for a booking",
+                "summary": "List payments for a booking (gateway auto-resolves tenant by bookingId)",
                 "operationId": "ceca0619b498275697784dc3c79db66f",
                 "parameters": [
                     {
@@ -525,13 +525,122 @@
                 "security": []
             }
         },
+        "/api/v1/internal/marketplace/payments/{paymentId}/tenant": {
+            "get": {
+                "tags": [
+                    "Marketplace Internal"
+                ],
+                "summary": "Internal lookup of owning tenant_id for a paymentId",
+                "operationId": "ee12f8be15bbcef1f47471ccc51fd938",
+                "parameters": [
+                    {
+                        "name": "paymentId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "X-Correlation-Id",
+                        "in": "header",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success"
+                    },
+                    "400": {
+                        "description": "RFC 7807 Problem Details (tenant-required, tenant-header-conflict, invalid-idempotency-key)",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "RFC 7807 Problem Details (unauthorized)",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "RFC 7807 Problem Details (tenant-suspended, tenant-mismatch, role-forbidden-purchase, role-forbidden)",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "RFC 7807 Problem Details (tenant-not-found, resource-not-found)",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "RFC 7807 Problem Details (validation-failed)",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "RFC 7807 Problem Details (service-unavailable, lock-timeout)",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "internalToken": []
+                    }
+                ]
+            }
+        },
         "/api/v1/internal/platform/metrics": {
             "get": {
                 "tags": [
                     "Platform Internal"
                 ],
                 "summary": "Internal non-PII payment and revenue metrics across tenants",
-                "operationId": "e9348768e4ad27938342decb3cec4f08",
+                "operationId": "03813c5e3b1642e2af1010dc653a6782",
                 "parameters": [
                     {
                         "name": "X-Correlation-Id",
@@ -1235,6 +1344,10 @@
         {
             "name": "Payments",
             "description": "Payments"
+        },
+        {
+            "name": "Marketplace Internal",
+            "description": "Marketplace Internal"
         },
         {
             "name": "Platform Internal",

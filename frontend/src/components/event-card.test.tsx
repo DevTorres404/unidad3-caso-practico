@@ -52,6 +52,29 @@ describe("Event artwork", () => {
     expect(screen.getByText("Espectáculos")).toBeInTheDocument();
   });
 
+  it("renders the organizer badge and canonical event link on EventCard", () => {
+    const item = {
+      ...event,
+      tenant: {
+        id: "10000000-0000-4000-8000-000000000001",
+        slug: "luna-live",
+        name: "Luna Live Entertainment",
+        status: "ACTIVE" as const,
+        branding: {
+          primary_color: "#e94f37",
+          accent_color: "#e94f37",
+          logo_url: null,
+          tagline: null,
+        },
+      },
+    };
+    render(<EventCard event={item} />);
+    expect(screen.getByText("Luna Live Entertainment")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /Ver evento y asientos/ }),
+    ).toHaveAttribute("href", `/eventos/${event.id}`);
+  });
+
   it.each([
     "javascript:alert(1)",
     "//example.com/photo.jpg",

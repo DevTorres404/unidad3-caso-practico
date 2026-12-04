@@ -47,10 +47,11 @@ El flujo recomendado para inicializar migraciones y datos demo de ambos inquilin
 .\scripts\seed-demo.ps1
 ```
 
-Credenciales sembradas (contraseña: `password`):
-- **`luna-live`:** `admin@luna-live.test` (`ADMIN`), `user1@luna-live.test` y `user2@luna-live.test` (`USER`)
-- **`arena-pro`:** `admin@arena-pro.test` (`ADMIN`), `user1@arena-pro.test` y `user2@arena-pro.test` (`USER`)
-- **Plataforma (`/platform/ingresar`):** `superadmin@platform.local` (`SUPER_ADMIN`)
+Credenciales sembradas (contraseña: `password`, acceso unificado en `/ingresar`):
+- **Comprador global (`USER`):** `user1@luna-live.test`, `user2@luna-live.test`, `user1@arena-pro.test`, `user2@arena-pro.test` (`tenant_id = null`, compra en cualquier organización activa)
+- **Organizador `luna-live` (`ADMIN`):** `admin@luna-live.test` (panel `/admin`, alcance exclusivo `luna-live`)
+- **Organizador `arena-pro` (`ADMIN`):** `admin@arena-pro.test` (panel `/admin`, alcance exclusivo `arena-pro`)
+- **Plataforma (`SUPER_ADMIN`):** `superadmin@platform.local` (consola `/platform`; `/platform/ingresar` redirige a `/ingresar`)
 
 Ejecución manual paso a paso:
 ```powershell

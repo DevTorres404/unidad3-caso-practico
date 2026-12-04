@@ -2,7 +2,7 @@
     "openapi": "3.1.0",
     "info": {
         "title": "Butaca · bookings-service",
-        "description": "Multitenant event ticketing API with PostgreSQL RLS isolation, RBAC enforcement, and RFC 7807 error contracts.",
+        "description": "Unified multitenant marketplace event ticketing API with PostgreSQL RLS isolation, SECURITY DEFINER marketplace views, RBAC enforcement, and RFC 7807 error contracts.",
         "version": "1.0.0"
     },
     "servers": [
@@ -16,7 +16,7 @@
                 "tags": [
                     "Bookings"
                 ],
-                "summary": "Create temporary reservation (USER only, TTL 600s)",
+                "summary": "Create temporary reservation (USER only, TTL 600s; gateway auto-resolves tenant by event_id)",
                 "operationId": "4b6a1d2e49ae8dec7ea861cbcd6344b4",
                 "parameters": [
                     {
@@ -210,7 +210,7 @@
                 "tags": [
                     "Bookings"
                 ],
-                "summary": "Get booking details",
+                "summary": "Get booking details (gateway auto-resolves tenant by bookingId)",
                 "operationId": "9dc9d6b8860f2b03c1422b514ef63fda",
                 "parameters": [
                     {
@@ -364,7 +364,7 @@
                 "tags": [
                     "Bookings"
                 ],
-                "summary": "List bookings for user",
+                "summary": "List bookings for user (gateway consolidates cross-tenant history when X-Tenant-Slug is omitted)",
                 "operationId": "c26db492a1d4a554b3f659f0d7194e82",
                 "parameters": [
                     {
@@ -511,7 +511,7 @@
                 "tags": [
                     "Bookings"
                 ],
-                "summary": "Cancel PENDING booking (USER only)",
+                "summary": "Cancel PENDING booking (USER only; gateway auto-resolves tenant by bookingId)",
                 "operationId": "1ca72dfb9424dadc6f83357e9485e6e2",
                 "parameters": [
                     {
@@ -665,7 +665,7 @@
                 "tags": [
                     "Tickets"
                 ],
-                "summary": "List digital QR tickets for CONFIRMED booking",
+                "summary": "List digital QR tickets for CONFIRMED booking (gateway auto-resolves tenant by bookingId)",
                 "operationId": "e28cb8fec0cf1a5f1164f4bdb27c60c2",
                 "parameters": [
                     {
@@ -812,7 +812,7 @@
                 "tags": [
                     "Tickets"
                 ],
-                "summary": "Get digital QR ticket by code",
+                "summary": "Get digital QR ticket by code (gateway auto-resolves tenant by ticketCode)",
                 "operationId": "291bf9d90cb86064e268c898d5adcdef",
                 "parameters": [
                     {
@@ -965,7 +965,7 @@
                 "tags": [
                     "Admin Sales"
                 ],
-                "summary": "List tenant-scoped bookings for organizer admin",
+                "summary": "List tenant-scoped bookings for organizer admin (auto-resolved from ADMIN token)",
                 "operationId": "ea3d0aaeb114b068014ed7ed3643800c",
                 "parameters": [
                     {
@@ -1169,7 +1169,7 @@
                 "tags": [
                     "Admin Sales"
                 ],
-                "summary": "List issued and voided tickets for a tenant event",
+                "summary": "List issued and voided tickets for a tenant event (ADMIN)",
                 "operationId": "965778ba4002efde03ae0c7ccf9d92d9",
                 "parameters": [
                     {
@@ -1484,13 +1484,339 @@
                 ]
             }
         },
+        "/api/v1/internal/marketplace/users/{userId}/bookings": {
+            "get": {
+                "tags": [
+                    "Marketplace Internal"
+                ],
+                "summary": "Internal cross-tenant buyer booking history (SECURITY DEFINER)",
+                "operationId": "bc8ddb5e59406ad10a99250d5a96bade",
+                "parameters": [
+                    {
+                        "name": "userId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "X-Correlation-Id",
+                        "in": "header",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success"
+                    },
+                    "400": {
+                        "description": "RFC 7807 Problem Details (tenant-required, tenant-header-conflict, invalid-idempotency-key)",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "RFC 7807 Problem Details (unauthorized)",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "RFC 7807 Problem Details (tenant-suspended, tenant-mismatch, role-forbidden-purchase, role-forbidden)",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "RFC 7807 Problem Details (tenant-not-found, resource-not-found)",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "RFC 7807 Problem Details (validation-failed)",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "RFC 7807 Problem Details (service-unavailable, lock-timeout)",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "internalToken": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/internal/marketplace/bookings/{bookingId}/tenant": {
+            "get": {
+                "tags": [
+                    "Marketplace Internal"
+                ],
+                "summary": "Internal lookup of owning tenant_id for a bookingId",
+                "operationId": "4116852cfd7e94fe73f3ccecb3a4333e",
+                "parameters": [
+                    {
+                        "name": "bookingId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "X-Correlation-Id",
+                        "in": "header",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success"
+                    },
+                    "400": {
+                        "description": "RFC 7807 Problem Details (tenant-required, tenant-header-conflict, invalid-idempotency-key)",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "RFC 7807 Problem Details (unauthorized)",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "RFC 7807 Problem Details (tenant-suspended, tenant-mismatch, role-forbidden-purchase, role-forbidden)",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "RFC 7807 Problem Details (tenant-not-found, resource-not-found)",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "RFC 7807 Problem Details (validation-failed)",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "RFC 7807 Problem Details (service-unavailable, lock-timeout)",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "internalToken": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/internal/marketplace/tickets/{ticketCode}/tenant": {
+            "get": {
+                "tags": [
+                    "Marketplace Internal"
+                ],
+                "summary": "Internal lookup of owning tenant_id for a ticketCode",
+                "operationId": "1e9c9181a460850884e4e29143f16868",
+                "parameters": [
+                    {
+                        "name": "ticketCode",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "X-Correlation-Id",
+                        "in": "header",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success"
+                    },
+                    "400": {
+                        "description": "RFC 7807 Problem Details (tenant-required, tenant-header-conflict, invalid-idempotency-key)",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "RFC 7807 Problem Details (unauthorized)",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "RFC 7807 Problem Details (tenant-suspended, tenant-mismatch, role-forbidden-purchase, role-forbidden)",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "RFC 7807 Problem Details (tenant-not-found, resource-not-found)",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "RFC 7807 Problem Details (validation-failed)",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "RFC 7807 Problem Details (service-unavailable, lock-timeout)",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "internalToken": []
+                    }
+                ]
+            }
+        },
         "/api/v1/internal/platform/metrics": {
             "get": {
                 "tags": [
                     "Platform Internal"
                 ],
                 "summary": "Internal non-PII booking and ticket metrics across tenants",
-                "operationId": "4061783a21ef6757eae440ca658d252b",
+                "operationId": "3cbd55014e45b546e37689d20aa0c111",
                 "parameters": [
                     {
                         "name": "X-Correlation-Id",
@@ -2206,6 +2532,10 @@
         {
             "name": "Bookings Internal",
             "description": "Bookings Internal"
+        },
+        {
+            "name": "Marketplace Internal",
+            "description": "Marketplace Internal"
         },
         {
             "name": "Platform Internal",

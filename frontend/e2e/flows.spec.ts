@@ -1,120 +1,194 @@
 import { expect, test } from "@playwright/test";
 
-test.describe("Multitenant end-to-end flows against live stack", () => {
-  test("USER completes purchase in luna-live and switches to arena-pro without session leakage", async ({
+test.describe("Unified marketplace end-to-end flows against live stack", () => {
+  test("unauthenticated catalog shows both organizers and USER purchases across Luna Live and Arena Pro with consolidated history", async ({
     page,
   }) => {
+    // 1. Unauthenticated / renders unified marketplace with both Luna Live and Arena Pro
     await page.goto("/");
     await expect(
-      page.getByRole("heading", { name: "Luna Live Entertainment" }),
+      page.getByRole("heading", { name: "Luna Symphonic Rock Night" }),
     ).toBeVisible();
     await expect(
-      page.getByRole("heading", { name: "Arena Pro Deportes & Shows" }),
+      page.getByRole("heading", { name: "Continental Football Derby Finals" }),
     ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /Luna Live Entertainment/ }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /Arena Pro Deportes & Shows/ }),
+    ).toBeVisible();
+    await expect(page.getByLabel("Cambiar de organización")).toHaveCount(0);
 
-    // Enter luna-live login
-    await page.goto("/t/luna-live/ingresar");
+    // 2. Unified /ingresar as USER -> lands on / and completes purchase on Luna Live event
+    await page.goto("/ingresar");
     await page.getByRole("button", { name: /user1@luna-live\.test/ }).click();
     await page
       .getByRole("button", { name: "Iniciar sesión", exact: true })
       .click();
-    await expect(page).toHaveURL(/\/t\/luna-live\/eventos/);
-
-    // Open first published event and reserve an available seat
-    await page.getByRole("link", { name: "Ver evento y asientos" }).first().click();
-    await expect(page).toHaveURL(/\/t\/luna-live\/eventos\/[0-9a-f-]+/);
-
-    const availableSeat = page
-      .getByRole("button", { name: /asiento \d+: disponible/i })
-      .first();
-    await expect(availableSeat).toBeVisible();
-    await availableSeat.click();
+    await expect(page).toHaveURL(/\/$/);
 
     await page
-      .getByRole("button", { name: /Reservar mis asientos/i })
+      .locator(".event-card", { hasText: "Luna Symphonic Rock Night" })
+      .getByRole("link", { name: "Ver evento y asientos" })
       .click();
-    await expect(page).toHaveURL(/\/t\/luna-live\/reservas\/[0-9a-f-]+/);
+    await expect(page).toHaveURL(/\/eventos\/[0-9a-f-]+$/);
+    await expect(page.getByText("Luna Live Entertainment")).toBeVisible();
 
-    // Pay with default SIMULATED_CARD + APPROVE and wait for RabbitMQ worker confirmation
+    const lunaSeat = page
+      .getByRole("button", { name: /asiento \d+: disponible/i })
+      .first();
+    await expect(lunaSeat).toBeVisible();
+    await lunaSeat.click();
+    await page.getByRole("button", { name: /Reservar mis asientos/i }).click();
+    await expect(page).toHaveURL(/\/reservas\/[0-9a-f-]+$/);
+
     await page.getByRole("button", { name: /^Pagar/ }).click();
     await expect(
       page.getByRole("heading", { name: "Tu lugar está confirmado." }),
     ).toBeVisible({ timeout: 25000 });
 
     await page.getByRole("link", { name: "Ver mis entradas" }).click();
+    await expect(page).toHaveURL(/\/reservas\/[0-9a-f-]+\/entradas$/);
     await expect(
-      page.getByRole("img", { name: /Código QR de la entrada/ }),
+      page.getByRole("img", { name: /Código QR de la entrada/ }).first(),
     ).toBeVisible();
     await expect(
-      page.getByRole("link", { name: "Guardar código QR" }),
+      page.getByRole("link", { name: "Guardar código QR" }).first(),
     ).toHaveAttribute("download", /^TKT-.*\.svg$/);
 
-    // Switch to arena-pro via TenantSwitcher and confirm zero session/data leakage
+    // Purchase a second ticket from Arena Pro Deportes & Shows using the same USER session
+    await page.goto("/");
     await page
-      .getByLabel("Cambiar de organización")
-      .selectOption("arena-pro");
-    await expect(page).toHaveURL(/\/t\/arena-pro$/);
+      .getByRole("button", { name: /Arena Pro Deportes & Shows/ })
+      .click();
+    await page
+      .locator(".event-card", { hasText: "Continental Football Derby Finals" })
+      .getByRole("link", { name: "Ver evento y asientos" })
+      .click();
+    await expect(page).toHaveURL(/\/eventos\/[0-9a-f-]+$/);
+    await expect(page.getByText("Arena Pro Deportes & Shows")).toBeVisible();
+
+    const arenaSeat = page
+      .getByRole("button", { name: /asiento \d+: disponible/i })
+      .first();
+    await expect(arenaSeat).toBeVisible();
+    await arenaSeat.click();
+    await page.getByRole("button", { name: /Reservar mis asientos/i }).click();
+    await expect(page).toHaveURL(/\/reservas\/[0-9a-f-]+$/);
+
+    await page.getByRole("button", { name: /^Pagar/ }).click();
     await expect(
-      page.getByRole("heading", { name: "Continental Football Derby Finals" }),
+      page.getByRole("heading", { name: "Tu lugar está confirmado." }),
+    ).toBeVisible({ timeout: 25000 });
+
+    // Verify consolidated cross-tenant /mis-reservas and unified butaca.session.v3
+    await page.goto("/mis-reservas");
+    await expect(
+      page.getByRole("heading", { name: "Mis reservas" }),
+    ).toBeVisible();
+    await expect(
+      page
+        .locator(".booking-list-item", { hasText: "Luna Live Entertainment" })
+        .first(),
+    ).toBeVisible();
+    await expect(
+      page
+        .locator(".booking-list-item", {
+          hasText: "Arena Pro Deportes & Shows",
+        })
+        .first(),
     ).toBeVisible();
 
-    // User is NOT authenticated in arena-pro even though logged in on luna-live
-    await expect(
-      page.getByRole("link", { name: "Iniciar sesión" }),
-    ).toBeVisible();
-    const storageCheck = await page.evaluate(() => ({
-      luna: localStorage.getItem("butaca.session.v2.luna-live"),
-      arena: localStorage.getItem("butaca.session.v2.arena-pro"),
-    }));
-    expect(storageCheck.luna).toBeTruthy();
-    expect(storageCheck.arena).toBeNull();
+    const sessionKeyPresent = await page.evaluate(() =>
+      Boolean(localStorage.getItem("butaca.session.v3")),
+    );
+    expect(sessionKeyPresent).toBe(true);
   });
 
-  test("ADMIN in luna-live is redirected away from purchase routes and views sales & sold tickets", async ({
+  test("ADMIN logs in via /ingresar, stays isolated in /admin without purchase links, and views sales & sold tickets", async ({
     page,
   }) => {
-    await page.goto("/t/luna-live/ingresar");
+    await page.goto("/ingresar");
     await page.getByRole("button", { name: /admin@luna-live\.test/ }).click();
     await page
       .getByRole("button", { name: "Iniciar sesión", exact: true })
       .click();
-    await expect(page).toHaveURL(/\/t\/luna-live\/admin$/);
+    await expect(page).toHaveURL(/\/admin$/);
 
-    // Navigating to customer purchase / bookings route redirects ADMIN back to /admin
-    await page.goto("/t/luna-live/reservas");
-    await expect(page).toHaveURL(/\/t\/luna-live\/admin$/);
+    // Shell must have zero TenantSwitcher and zero purchase/catalog links
+    await expect(page.getByRole("combobox")).toHaveCount(0);
+    await expect(page.getByLabel("Cambiar de organización")).toHaveCount(0);
+    const navHrefs = await page
+      .locator("aside nav a")
+      .evaluateAll((links) => links.map((a) => a.getAttribute("href")));
+    expect(navHrefs).toEqual(["/admin", "/admin/eventos", "/admin/ventas"]);
+    expect(navHrefs).not.toContain("/");
+    expect(navHrefs).not.toContain("/mis-reservas");
 
-    // Open Ventas page
-    await page.getByRole("link", { name: "Ventas", exact: true }).click();
-    await expect(page).toHaveURL(/\/t\/luna-live\/admin\/ventas$/);
+    // Manual navigation to / or /platform redirects ADMIN back to /admin
+    await page.goto("/");
+    await expect(page).toHaveURL(/\/admin$/);
+    await page.goto("/platform");
+    await expect(page).toHaveURL(/\/admin$/);
+
+    // Open /admin/ventas and verify tenant-scoped bookings + sold tickets tab
+    await page.getByRole("link", { name: "Ventas y boletos" }).click();
+    await expect(page).toHaveURL(/\/admin\/ventas$/);
     await expect(
-      page.getByRole("heading", { name: "Ventas y reservas" }),
+      page.getByRole("heading", { name: "Ventas y boletos" }),
     ).toBeVisible();
     await expect(page.getByText(/registros$/)).toBeVisible();
+    await expect(
+      page.getByText("Arena Pro Deportes & Shows"),
+    ).toHaveCount(0);
 
-    // Open an event's «Boletos vendidos» tab from the sales table (or events table)
     const eventLink = page.locator("table.admin-table tbody a").first();
     await expect(eventLink).toBeVisible();
     await eventLink.click();
-    await expect(page).toHaveURL(/\/t\/luna-live\/admin\/eventos\/[0-9a-f-]+/);
+    await expect(page).toHaveURL(/\/admin\/eventos\/[0-9a-f-]+$/);
 
     await page.getByRole("button", { name: "Boletos vendidos" }).click();
     await expect(
       page.getByRole("heading", { name: "Boletos vendidos" }),
     ).toBeVisible();
-    await expect(page.locator("code", { hasText: /^TKT-/ }).first()).toBeVisible();
+    await expect(
+      page.locator("code", { hasText: /^TKT-/ }).first(),
+    ).toBeVisible();
+
+    // Legacy /t/luna-live/admin redirects cleanly to /admin while authenticated
+    await page.goto("/t/luna-live/admin");
+    await expect(page).toHaveURL(/\/admin$/);
   });
 
-  test("SUPER_ADMIN inspects global KPIs, tenant drill-down, and creates/suspends/activates a tenant", async ({
+  test("SUPER_ADMIN logs in via /ingresar, stays isolated in /platform, manages tenants, and suspended tenants are excluded from /", async ({
     page,
+    browser,
   }) => {
+    // /platform/ingresar redirects cleanly to unified /ingresar
     await page.goto("/platform/ingresar");
+    await expect(page).toHaveURL(/\/ingresar$/);
+
     await page
       .getByRole("button", { name: /superadmin@platform\.local/ })
       .click();
     await page
-      .getByRole("button", { name: "Ingresar a la consola", exact: true })
+      .getByRole("button", { name: "Iniciar sesión", exact: true })
       .click();
+    await expect(page).toHaveURL(/\/platform$/);
+
+    // Shell must have zero TenantSwitcher and zero purchase/catalog links
+    await expect(page.getByRole("combobox")).toHaveCount(0);
+    await expect(page.getByLabel("Cambiar de organización")).toHaveCount(0);
+    const platformNavHrefs = await page
+      .locator("aside nav a")
+      .evaluateAll((links) => links.map((a) => a.getAttribute("href")));
+    expect(platformNavHrefs).toEqual(["/platform"]);
+
+    // Manual navigation to / or /admin redirects SUPER_ADMIN back to /platform
+    await page.goto("/");
+    await expect(page).toHaveURL(/\/platform$/);
+    await page.goto("/admin");
     await expect(page).toHaveURL(/\/platform$/);
 
     await expect(
@@ -143,7 +217,7 @@ test.describe("Multitenant end-to-end flows against live stack", () => {
       .click();
     await expect(page).toHaveURL(/\/platform$/);
 
-    // Create a temporary test tenant, suspend it, then reactivate it (keeping demo tenants untouched)
+    // Create a temporary tenant, suspend it, and reactivate it
     const slug = `e2e-org-${Date.now().toString().slice(-6)}`;
     await page.getByRole("button", { name: "Crear organización" }).click();
     await page.getByLabel("Nombre visible").fill("E2E Stage Org");
@@ -153,14 +227,57 @@ test.describe("Multitenant end-to-end flows against live stack", () => {
       .getByRole("button", { name: "Crear organización" })
       .click();
 
-    const row = page.locator("tr", { hasText: slug });
-    await expect(row).toBeVisible();
-    await expect(row.getByText("Activo")).toBeVisible();
+    const tempRow = page.locator("tr", { hasText: slug });
+    await expect(tempRow).toBeVisible();
+    await expect(tempRow.getByText("Activo")).toBeVisible();
+    await tempRow.getByRole("button", { name: "Suspender" }).click();
+    await expect(tempRow.getByText("Suspendido")).toBeVisible();
+    await tempRow.getByRole("button", { name: "Activar" }).click();
+    await expect(tempRow.getByText("Activo")).toBeVisible();
 
-    await row.getByRole("button", { name: "Suspender" }).click();
-    await expect(row.getByText("Suspendido")).toBeVisible();
+    // Suspend arena-pro temporarily and verify unauthenticated / excludes its events and badge
+    const arenaRow = page.locator("tr", { hasText: "arena-pro" });
+    try {
+      await arenaRow.getByRole("button", { name: "Suspender" }).click();
+      await expect(arenaRow.getByText("Suspendido")).toBeVisible();
 
-    await row.getByRole("button", { name: "Activar" }).click();
-    await expect(row.getByText("Activo")).toBeVisible();
+      const publicContext = await browser.newContext();
+      const publicPage = await publicContext.newPage();
+      await publicPage.goto("/");
+      await expect(
+        publicPage.getByRole("heading", { name: "Luna Symphonic Rock Night" }),
+      ).toBeVisible();
+      await expect(
+        publicPage.getByRole("heading", {
+          name: "Continental Football Derby Finals",
+        }),
+      ).toHaveCount(0);
+      await expect(
+        publicPage.getByRole("button", {
+          name: /Arena Pro Deportes & Shows/,
+        }),
+      ).toHaveCount(0);
+      await publicContext.close();
+    } finally {
+      if (await arenaRow.getByRole("button", { name: "Activar" }).isVisible()) {
+        await arenaRow.getByRole("button", { name: "Activar" }).click();
+        await expect(arenaRow.getByText("Activo")).toBeVisible();
+      }
+    }
+  });
+
+  test("legacy /t/luna-live and /t/luna-live/admin URLs redirect cleanly without 404", async ({
+    page,
+  }) => {
+    const res1 = await page.goto("/t/luna-live");
+    expect(res1?.status()).toBeLessThan(400);
+    await expect(page).toHaveURL(/\/\?tenant=luna-live$/);
+    await expect(
+      page.getByRole("heading", { name: "Luna Symphonic Rock Night" }),
+    ).toBeVisible();
+
+    const res2 = await page.goto("/t/luna-live/admin");
+    expect(res2?.status()).toBeLessThan(400);
+    await expect(page).toHaveURL(/\/ingresar\?next=%2Fadmin$/);
   });
 });

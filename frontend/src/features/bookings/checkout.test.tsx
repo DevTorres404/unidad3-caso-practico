@@ -6,7 +6,7 @@ import { booking, event, session } from "@/test/fixtures";
 import { saveSession } from "@/lib/session";
 describe("Checkout lifecycle", () => {
   beforeEach(() => {
-    navigation.params = { tenantSlug: "luna-live", id: booking.id };
+    navigation.params = { id: booking.id };
     saveSession(session);
   });
   it("redirects an expired reservation without offering another payment", async () => {
@@ -27,7 +27,7 @@ describe("Checkout lifecycle", () => {
     render(<Checkout />);
     await waitFor(() =>
       expect(navigation.router.replace).toHaveBeenCalledWith(
-        `/t/luna-live/eventos/${event.id}?reserva=expirada`,
+        `/eventos/${event.id}?reserva=expirada`,
       ),
     );
     expect(screen.queryByRole("button", { name: /^Pagar/ })).toBeDisabled();

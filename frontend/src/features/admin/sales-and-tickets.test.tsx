@@ -2,12 +2,12 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { AdminSalesPage } from "./sales-page";
 import { EventSoldTicketsTab } from "./event-sold-tickets";
-import { event, session } from "@/test/fixtures";
+import { adminSession, event } from "@/test/fixtures";
 import { saveSession } from "@/lib/session";
 
 describe("Admin sales and sold-tickets views", () => {
   it("renders tenant bookings in AdminSalesPage and applies status/event filters", async () => {
-    saveSession({ ...session, user: { ...session.user, role: "ADMIN" } });
+    saveSession(adminSession);
     const fetcher = vi.fn().mockImplementation((url: string) => {
       if (url.includes("/api/v1/events?")) {
         return Promise.resolve(
@@ -75,7 +75,7 @@ describe("Admin sales and sold-tickets views", () => {
   });
 
   it("renders EventSoldTicketsTab and filters by ticket status", async () => {
-    saveSession({ ...session, user: { ...session.user, role: "ADMIN" } });
+    saveSession(adminSession);
     const fetcher = vi.fn().mockImplementation(() =>
       Promise.resolve(
         Response.json({

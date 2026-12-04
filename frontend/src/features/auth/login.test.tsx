@@ -121,6 +121,35 @@ describe("Login", () => {
     expect(readSession()?.token).toBe("arena-admin-token");
   });
 
+  it("redirects SUPER_ADMIN straight to /platform ignoring ?next=", async () => {
+    navigation.pathname = "/ingresar";
+    navigation.search = "next=%2Fadmin%2Fventas";
+    const fetcher = vi.fn().mockResolvedValue(
+      Response.json({
+        token: "platform-token",
+        user: {
+          id: "sa-1",
+          email: "superadmin@platform.local",
+          name: "Super Admin",
+          role: "SUPER_ADMIN",
+          tenant_id: null,
+          tenant_slug: null,
+        },
+        expires_in: 3600,
+      }),
+    );
+    vi.stubGlobal("fetch", fetcher);
+    render(<Login />);
+    fireEvent.click(
+      screen.getByRole("button", { name: /superadmin@platform\.local/ }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Iniciar sesión" }));
+    await waitFor(() =>
+      expect(navigation.router.replace).toHaveBeenCalledWith("/platform"),
+    );
+    expect(readSession()?.token).toBe("platform-token");
+  });
+
   it("keeps failed credentials visible without creating a session", async () => {
     vi.stubGlobal(
       "fetch",

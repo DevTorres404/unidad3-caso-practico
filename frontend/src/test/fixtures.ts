@@ -11,6 +11,31 @@ export const session: Session = {
     tenant_slug: null,
   },
 };
+export const adminSession: Session = {
+  token: "admin-token",
+  expiresAt: Date.now() + 3600000,
+  user: {
+    id: "00000000-0000-4000-8000-000000000003",
+    email: "admin@luna-live.test",
+    role: "ADMIN",
+    name: "Admin Luna Live",
+    tenant_id: "10000000-0000-4000-8000-000000000001",
+    tenant_slug: "luna-live",
+    tenant_name: "Luna Live Entertainment",
+  },
+};
+export const superAdminSession: Session = {
+  token: "platform-token",
+  expiresAt: Date.now() + 3600000,
+  user: {
+    id: "00000000-0000-4000-8000-000000000099",
+    email: "superadmin@platform.local",
+    role: "SUPER_ADMIN",
+    name: "Platform Super Admin",
+    tenant_id: null,
+    tenant_slug: null,
+  },
+};
 export const event: TicketEvent = {
   id: "00000000-0000-4000-8000-000000000010",
   organizer_id: "00000000-0000-4000-8000-000000000011",

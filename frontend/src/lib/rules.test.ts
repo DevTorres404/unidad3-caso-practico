@@ -56,12 +56,22 @@ describe("Reservation time and navigation", () => {
     "//evil.test",
     "/\\evil.test",
     "/ingresar?next=//evil.test",
+    "/t/luna-live/admin",
     null,
   ])("rejects unsafe return path %s", (path) =>
-    expect(safeReturnPath(path)).toBe("/mis-reservas"),
+    expect(safeReturnPath(path)).toBe("/"),
   );
-  it("preserves internal return destinations", () =>
-    expect(safeReturnPath("/admin/eventos")).toBe("/admin/eventos"));
+  it("preserves internal return destinations and enforces role isolation", () => {
+    expect(safeReturnPath("/admin/eventos")).toBe("/admin/eventos");
+    expect(safeReturnPath("/mis-reservas", "USER")).toBe("/mis-reservas");
+    expect(safeReturnPath("/admin/eventos", "USER")).toBe("/");
+    expect(safeReturnPath("/mis-reservas", "ADMIN")).toBe("/admin");
+    expect(safeReturnPath("/admin/ventas", "ADMIN")).toBe("/admin/ventas");
+    expect(safeReturnPath("/admin/ventas", "SUPER_ADMIN")).toBe("/platform");
+    expect(safeReturnPath("/platform/tenants/t1", "SUPER_ADMIN")).toBe(
+      "/platform/tenants/t1",
+    );
+  });
 });
 describe("Idempotency", () => {
   it("keeps one key across retries, reordered payload and reload", () => {

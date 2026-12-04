@@ -1,17 +1,18 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { api } from "@/lib/api";
-import { event } from "@/test/fixtures";
+import { saveSession } from "@/lib/session";
+import { adminSession, event } from "@/test/fixtures";
 import { SectionManager } from "./sections";
-vi.mock("@/lib/api", async (original) => ({
-  ...(await original<typeof import("@/lib/api")>()),
-  api: vi.fn(),
-}));
-const mockedApi = vi.mocked(api);
+
 describe("Localities administration", () => {
-  beforeEach(() => mockedApi.mockReset());
+  beforeEach(() => {
+    saveSession(adminSession);
+  });
   it("converts prices to cents and refreshes the event after saving", async () => {
-    mockedApi.mockResolvedValue({ data: { id: "new" } });
+    const fetcher = vi
+      .fn()
+      .mockResolvedValue(Response.json({ data: { id: "new" } }, { status: 201 }));
+    vi.stubGlobal("fetch", fetcher);
     const refresh = vi.fn().mockResolvedValue(undefined);
     render(
       <SectionManager
@@ -29,22 +30,26 @@ describe("Localities administration", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Guardar localidad" }));
     await waitFor(() =>
-      expect(mockedApi).toHaveBeenCalledWith(
-        `/events/${event.id}/sections`,
+      expect(fetcher).toHaveBeenCalledWith(
+        `/api/v1/events/${event.id}/sections`,
         expect.objectContaining({
           method: "POST",
-          authenticated: true,
-          body: {
-            name: "General",
-            category: "GENERAL",
-            price_cents: 1250,
-            currency: "USD",
-            rows_count: 5,
-            seats_per_row: 10,
-          },
         }),
       ),
     );
+    const [, options] = fetcher.mock.calls[0];
+    expect(JSON.parse(String(options.body))).toEqual({
+      name: "General",
+      category: "GENERAL",
+      price_cents: 1250,
+      currency: "USD",
+      rows_count: 5,
+      seats_per_row: 10,
+    });
+    expect(options.headers.get("Authorization")).toBe(
+      `Bearer ${adminSession.token}`,
+    );
+    expect(options.headers.get("X-Tenant-Slug")).toBe("luna-live");
     expect(refresh).toHaveBeenCalledTimes(1);
   });
   it("does not offer edits or deletions of already published localities", () => {
