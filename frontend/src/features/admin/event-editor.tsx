@@ -1,8 +1,8 @@
 "use client";
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft, Save, Trash2, ExternalLink } from "lucide-react";
+import { ArrowLeft, Save, Trash2, ExternalLink, Send } from "lucide-react";
 import { api } from "@/lib/api";
 import { useResource, useSession } from "@/lib/hooks";
 import { rememberManagedEvent, toLocalInput, toUtc } from "@/lib/admin";
@@ -25,6 +25,15 @@ import {
 } from "@/components/ui/dialog";
 import { ErrorPanel, Loading } from "@/components/feedback";
 import { SectionManager } from "./sections";
+
+const coverPresets = [
+  { label: "Rock Sinfónico", url: "/images/events/rock-sinfonico.jpg" },
+  { label: "Festival Electrónico", url: "/images/events/electro-pulse.jpg" },
+  { label: "Fútbol Estadio", url: "/images/events/copa-continental.jpg" },
+  { label: "Baloncesto Arena", url: "/images/events/gran-premio-baloncesto.jpg" },
+  { label: "Teatro / Circo", url: "/images/events/circo-solis.jpg" },
+  { label: "Stand-Up / Comedia", url: "/images/events/standup-comedia.jpg" },
+];
 
 export function EventEditor() {
   const params = useParams<{ id?: string }>();
@@ -70,6 +79,15 @@ function Editor({ initial }: { initial?: TicketEvent }) {
         .map((item) => [item.organizer_id, item.organizer!]) ?? [],
     ).values(),
   ];
+  useEffect(() => {
+    if (!current && !fields.organizer_id && organizers.length > 0) {
+      setFields((previous) =>
+        previous.organizer_id
+          ? previous
+          : { ...previous, organizer_id: organizers[0].id },
+      );
+    }
+  }, [current, fields.organizer_id, organizers]);
   const terminal =
     current?.status === "CANCELLED" || current?.status === "COMPLETED";
   function update<K extends keyof typeof fields>(
@@ -79,7 +97,7 @@ function Editor({ initial }: { initial?: TicketEvent }) {
     setFields((previous) => ({ ...previous, [key]: value }));
     setNotice("");
   }
-  async function persist() {
+  async function persist(statusOverride?: EventStatus) {
     if (submitting.current) return;
     submitting.current = true;
     setBusy(true);
@@ -92,9 +110,12 @@ function Editor({ initial }: { initial?: TicketEvent }) {
         throw new Error(
           "La fecha de finalización debe ser posterior al inicio.",
         );
+      const nextStatus = statusOverride ?? fields.status;
       const body = {
         ...fields,
+        status: nextStatus,
         title: fields.title.trim(),
+        image_url: fields.image_url.trim() || null,
         venue_name: fields.venue_name.trim(),
         venue_address: fields.venue_address.trim(),
         starts_at: start,
@@ -104,6 +125,8 @@ function Editor({ initial }: { initial?: TicketEvent }) {
         throw new Error(
           "Completa el nombre del evento y los datos del recinto.",
         );
+      if (!current && !body.organizer_id)
+        throw new Error("Selecciona un organizador para el evento.");
       const result = await api<Envelope<TicketEvent>>(
         current ? `/events/${current.id}` : "/events",
         { method: current ? "PUT" : "POST", body, authenticated: true },
@@ -113,9 +136,11 @@ function Editor({ initial }: { initial?: TicketEvent }) {
       setCancelPublication(false);
       rememberManagedEvent(session!.user.id, result.data.id);
       setNotice(
-        current
-          ? "Los cambios se guardaron correctamente."
-          : "Evento creado. Ahora puedes agregar las localidades.",
+        statusOverride === "PUBLISHED"
+          ? "Evento publicado. Los puestos ya están disponibles en el catálogo público."
+          : current
+            ? "Los cambios se guardaron correctamente."
+            : "Evento creado. Ahora agrega al menos una localidad para publicarlo.",
       );
       if (!current) router.replace(`/admin/eventos/${result.data.id}`);
     } catch (error) {
@@ -174,9 +199,21 @@ function Editor({ initial }: { initial?: TicketEvent }) {
           </p>
         </div>
         {current && (
-          <span className={`status status-${current.status.toLowerCase()}`}>
-            {statusLabels[current.status]}
-          </span>
+          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+            <span className={`status status-${current.status.toLowerCase()}`}>
+              {statusLabels[current.status]}
+            </span>
+            {current.status === "DRAFT" && Boolean(current.sections?.length) && (
+              <Button
+                type="button"
+                disabled={busy}
+                onClick={() => void persist("PUBLISHED")}
+              >
+                <Send size={15} />
+                {busy ? "Publicando…" : "Publicar evento"}
+              </Button>
+            )}
+          </div>
         )}
       </div>
       {notice && (
@@ -200,15 +237,53 @@ function Editor({ initial }: { initial?: TicketEvent }) {
                     maxLength={200}
                   />
                 </label>
-                <label className="span-2">
-                  Imagen de portada (URL o ruta local)
+                <div className="span-2">
+                  <label htmlFor="event-image-url">
+                    Imagen de portada (URL o galería local)
+                  </label>
                   <input
+                    id="event-image-url"
                     value={fields.image_url}
                     placeholder="/images/events/rock-sinfonico.jpg o https://..."
                     onChange={(e) => update("image_url", e.target.value)}
                     maxLength={500}
                   />
-                </label>
+                  <div
+                    style={{
+                      display: "flex",
+                      flexWrap: "wrap",
+                      gap: "6px",
+                      marginTop: "8px",
+                    }}
+                  >
+                    {coverPresets.map((preset) => (
+                      <button
+                        key={preset.url}
+                        type="button"
+                        onClick={() => update("image_url", preset.url)}
+                        style={{
+                          fontSize: "0.75rem",
+                          padding: "4px 10px",
+                          borderRadius: "999px",
+                          border:
+                            fields.image_url === preset.url
+                              ? "1px solid var(--primary)"
+                              : "1px solid var(--border)",
+                          background:
+                            fields.image_url === preset.url
+                              ? "var(--secondary)"
+                              : "var(--card)",
+                          color:
+                            fields.image_url === preset.url
+                              ? "var(--primary)"
+                              : "var(--muted-foreground)",
+                        }}
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
                 <label>
                   Categoría
                   <select
@@ -251,27 +326,25 @@ function Editor({ initial }: { initial?: TicketEvent }) {
                 {!current && (
                   <div className="span-2">
                     <label htmlFor="organizer-id">Organizador</label>
-                    <input
+                    <select
                       id="organizer-id"
                       aria-describedby="organizer-help"
                       value={fields.organizer_id}
-                      onChange={(e) =>
-                        update("organizer_id", e.target.value.trim())
-                      }
-                      list="organizers"
-                      placeholder="Identificador del organizador"
-                      pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                      onChange={(e) => update("organizer_id", e.target.value)}
                       required
-                    />
-                    <datalist id="organizers">
-                      {organizers.map((organizer) => (
-                        <option key={organizer.id} value={organizer.id}>
-                          {organizer.name}
-                        </option>
-                      ))}
-                    </datalist>
+                    >
+                      {organizers.length === 0 ? (
+                        <option value="">Cargando organizadores…</option>
+                      ) : (
+                        organizers.map((organizer) => (
+                          <option key={organizer.id} value={organizer.id}>
+                            {organizer.name}
+                          </option>
+                        ))
+                      )}
+                    </select>
                     <small id="organizer-help" className="muted">
-                      Selecciona un organizador existente de la lista.
+                      Selecciona el organizador responsable del evento.
                     </small>
                   </div>
                 )}
@@ -342,14 +415,26 @@ function Editor({ initial }: { initial?: TicketEvent }) {
                 </Button>
               )}
               {!terminal && (
-                <Button type="submit" disabled={busy}>
-                  <Save size={15} />
-                  {busy
-                    ? "Guardando…"
-                    : current
-                      ? "Guardar cambios"
-                      : "Crear borrador"}
-                </Button>
+                <>
+                  <Button type="submit" variant={current?.status === "DRAFT" && current.sections?.length ? "outline" : "default"} disabled={busy}>
+                    <Save size={15} />
+                    {busy
+                      ? "Guardando…"
+                      : current
+                        ? "Guardar cambios"
+                        : "Crear borrador"}
+                  </Button>
+                  {current?.status === "DRAFT" && Boolean(current.sections?.length) && (
+                    <Button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void persist("PUBLISHED")}
+                    >
+                      <Send size={15} />
+                      Publicar evento
+                    </Button>
+                  )}
+                </>
               )}
             </div>
           </form>

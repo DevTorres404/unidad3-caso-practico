@@ -56,14 +56,26 @@ export function formatCountdown(seconds: number) {
     .toString()
     .padStart(2, "0")}:${(seconds % 60).toString().padStart(2, "0")}`;
 }
-export function safeReturnPath(path: string | null) {
-  return path &&
+export function safeReturnPath(
+  path: string | null,
+  role?: "USER" | "ADMIN",
+) {
+  const valid =
+    path &&
     path.startsWith("/") &&
     !path.startsWith("//") &&
     !/[\\\u0000-\u001f]/.test(path) &&
-    !path.startsWith("/ingresar")
-    ? path
-    : "/mis-reservas";
+    !path.startsWith("/ingresar") &&
+    !path.startsWith("/registro");
+  if (!valid) return role === "ADMIN" ? "/admin" : "/mis-reservas";
+  if (
+    role &&
+    role !== "ADMIN" &&
+    (path === "/admin" || path.startsWith("/admin/"))
+  ) {
+    return "/mis-reservas";
+  }
+  return path;
 }
 export function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;

@@ -16,7 +16,9 @@ use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Throwable;
 
 class EventService
 {
@@ -146,19 +148,26 @@ class EventService
             $attributes['image_url'] = $dto->imageUrl;
         }
 
-        $updated = DB::transaction(function () use ($event, $attributes, $previousStatus, $nextStatus, $correlationId): Event {
+        $shouldDispatchOutbox = false;
+
+        $updated = DB::transaction(function () use ($event, $attributes, $previousStatus, $nextStatus, $correlationId, &$shouldDispatchOutbox): Event {
             $updatedEvent = $this->repository->updateEvent($event, $attributes);
 
             if ($previousStatus !== EventStatus::PUBLISHED && $nextStatus === EventStatus::PUBLISHED) {
                 $this->recordSeatsInitializedOutbox($updatedEvent, $updatedEvent->sections, $correlationId);
+                $shouldDispatchOutbox = true;
             } elseif ($previousStatus !== EventStatus::CANCELLED && $nextStatus === EventStatus::CANCELLED) {
                 $this->recordEventCancelledOutbox($updatedEvent, 'Cancelled via update', $correlationId);
+                $shouldDispatchOutbox = true;
             }
 
             return $updatedEvent;
         });
 
         $this->invalidateCatalogCache();
+        if ($shouldDispatchOutbox) {
+            $this->dispatchOutboxEagerly();
+        }
 
         return $updated;
     }
@@ -201,6 +210,7 @@ class EventService
             });
 
             $this->invalidateCatalogCache();
+            $this->dispatchOutboxEagerly();
         }
 
         return ['deleted' => false, 'event' => $event];
@@ -378,6 +388,19 @@ class EventService
             'published_at' => null,
             'attempts' => 0,
         ]);
+    }
+
+    private function dispatchOutboxEagerly(): void
+    {
+        if (PHP_SAPI === 'cli') {
+            return;
+        }
+
+        try {
+            app(OutboxRelayService::class)->dispatchPending(10);
+        } catch (Throwable $e) {
+            Log::warning('Eager outbox dispatch failed; scheduler will retry', ['error' => $e->getMessage()]);
+        }
     }
 
     private function invalidateCatalogCache(): void

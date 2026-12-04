@@ -19,7 +19,15 @@ describe("Admin event editor", () => {
     mockedApi.mockImplementation(async (path, options) => {
       if (path.includes("page="))
         return {
-          data: [event],
+          data: [
+            {
+              ...event,
+              organizer: {
+                id: event.organizer_id,
+                name: "SonicWave Live Productions",
+              },
+            },
+          ],
           meta: { total: 1, current_page: 1, last_page: 1 },
         };
       if (options?.method === "POST")
@@ -29,6 +37,7 @@ describe("Admin event editor", () => {
       return { data: event };
     });
     render(<EventEditor />);
+    await screen.findByRole("option", { name: "SonicWave Live Productions" });
     fireEvent.change(screen.getByLabelText("Nombre del evento"), {
       target: { value: "Nuevo concierto" },
     });

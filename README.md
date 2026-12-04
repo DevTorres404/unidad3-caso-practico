@@ -85,22 +85,29 @@ Las pruebas con `RefreshDatabase` reconstruyen su base de pruebas. El gateway us
 
 ## Análisis y mitigación de latencia al levantar y en ejecución
 
-Al levantar múltiples microservicios Laravel en Docker (especialmente sobre Windows / WSL2 con bind mounts NTFS/9P), se identificaron y resolvieron tres cuellos de botella críticos:
+Al levantar múltiples microservicios Laravel en Docker (especialmente sobre Windows / WSL2 con bind mounts NTFS/9P), se identificaron y resolvieron cuatro cuellos de botella críticos:
 
-1. **Validación de timestamps de OPcache por request (`stat()` sobre 9P):** con `opcache.validate_timestamps = 1` y `opcache.revalidate_freq = 0`, cada solicitud HTTP ejecutaba cientos de llamadas `stat()` sobre `vendor/` y `app/`, generando `~2,500 ms` por servicio (`~5,500 ms` al cruzar Gateway + servicio).
-   - **Solución:** configuración en `docker/php/php.ini` (`opcache.validate_timestamps = 0`, `opcache.memory_consumption = 256`, `opcache.max_accelerated_files = 20000`, `realpath_cache_size = 4096K`, `realpath_cache_ttl = 600`).
-2. **Cold-start de workers PHP-FPM y cachés de Laravel al levantar:** el modo `pm = dynamic` creaba procesos bajo demanda y Laravel releía configuración y rutas en disco en cada arranque.
-   - **Solución:** pool PHP-FPM estático pre-calentado (`pm = static`, `pm.max_children = 8` en `docker/php/zz-fpm.conf`) y `docker/php/entrypoint-web.sh` que ejecuta automáticamente `php artisan optimize` (config, rutas y eventos) al iniciar cada contenedor HTTP antes de lanzar Supervisor.
-3. **Latencia percibida en confirmación de pagos por ciclo de scheduler:** el relay periódico del outbox (`payments-scheduler`) introducía una espera de `10–25 s` entre `POST /api/v1/payments` y la confirmación asíncrona en `bookings-service`.
+1. **Volúmenes nativos de Docker para `vendor/` (eliminación de 9P en dependencias):** montar `vendor/` desde Windows obliga a PHP, `artisan`, Composer y PHPUnit a leer miles de archivos por el puente 9P.
+   - **Solución:** cada microservicio Laravel monta su propio volumen Linux nombrado (`gateway_vendor`, `events_vendor`, `availability_vendor`, `bookings_vendor`, `payments_vendor` en `/var/www/html/vendor`) tapando el bind mount del código fuente. El script `docker/php/ensure-vendor.sh` (con bloqueo `flock` y verificación SHA-256 de `composer.lock`) hidrata automáticamente el volumen nativo en el primer arranque y cuando cambia `composer.lock`, sin necesidad de workarounds manuales en `/tmp`. El frontend Next.js corre en build `standalone` dentro de la imagen Linux, por lo que `node_modules/` ya vive íntegramente en filesystem nativo.
+2. **Validación de timestamps y syscalls `stat()`/`file_exists()` por request:** con `opcache.validate_timestamps = 1` y `opcache.revalidate_freq = 0`, cada solicitud HTTP ejecutaba cientos de llamadas `stat()` sobre `vendor/` y `app/`, generando `~2,500 ms` por servicio (`~5,500 ms` al cruzar Gateway + servicio).
+   - **Solución:** `docker/php/php.ini` (`opcache.validate_timestamps = 0`, `opcache.enable_file_override = 1`, `opcache.jit = 1255`, `opcache.jit_buffer_size = 64M`, `opcache.memory_consumption = 256`, `opcache.max_accelerated_files = 20000`, `realpath_cache_size = 8192K`) y `docker/nginx/default.conf` (`open_file_cache` y `location ^~ /api/` directo a `index.php` sin `try_files`).
+3. **Cold-start de workers PHP-FPM, bcrypt y conexiones Redis:** el modo `pm = dynamic`, `BCRYPT_ROUNDS=12`, `APP_DEBUG=true` y conexiones Redis no persistentes añadían latencia en cada salto.
+   - **Solución:** pool PHP-FPM estático pre-calentado (`pm = static`, `pm.max_children = 8` en `docker/php/zz-fpm.conf`), `docker/php/entrypoint-web.sh` con `config:cache`, `route:cache` y `event:cache`, `BCRYPT_ROUNDS=8` en `api-gateway`, `REDIS_PERSISTENT=true` y `APP_DEBUG=false`.
+4. **Latencia percibida en confirmación de pagos por ciclo de scheduler:** el relay periódico del outbox (`payments-scheduler`) introducía una espera de `10–25 s` entre `POST /api/v1/payments` y la confirmación asíncrona en `bookings-service`.
    - **Solución:** despacho inmediato (*eager*, best-effort) del `OutboxRelayService` inmediatamente después del commit de `DB::transaction()` en `payments-service` (manteniendo `payments-scheduler` como respaldo ante indisponibilidad del broker según `REQ-COM-09`) y `PAYMENT_SIMULATION_LATENCY_MS=0` por defecto.
+
+### Recomendación para Docker Desktop (VirtioFS)
+
+Si el equipo corre Docker Desktop en Windows o macOS y aún se percibe lentitud al editar archivos del código fuente o correr herramientas CLI, habilitar **VirtioFS** en **Docker Desktop → Settings → General → Choose file sharing implementation → VirtioFS** (o usar el backend WSL2 con el proyecto ubicado idealmente dentro del filesystem de WSL2).
 
 ### Resultados medidos (Antes vs. Después en Docker)
 
-| Flujo / Capa | Antes | Después | Mejora |
+| Flujo / Capa | Antes (sin optimizar) | Después (optimizado) | Mejora |
 |---|---|---|---|
-| `GET /api/v1/events` directo (`events-service :8001`) | `2,296–3,430 ms` | **`88–105 ms`** | ~33× |
-| `GET /api/v1/events` vía `api-gateway (:8000)` | `4,983–5,845 ms` | **`135–202 ms`** | ~35× |
-| `GET /api/v1/events` vía proxy `frontend (:4200)` | `4,301–9,491 ms` | **`102–201 ms`** | ~50× |
+| `GET /api/v1/events` directo (`events-service :8001`) | `2,296–3,430 ms` | **`14–18 ms`** | ~150× |
+| `GET /api/v1/events` vía `api-gateway (:8000)` | `4,983–5,845 ms` | **`26–36 ms`** | ~160× |
+| `GET /api/v1/events` vía proxy `frontend (:4200)` | `4,301–9,491 ms` | **`27–61 ms`** | ~120× |
+| `POST /api/v1/auth/login` vía `frontend (:4200)` | `181–269 ms` (`BCRYPT=12`) | **`38–57 ms`** (`BCRYPT=8`) | ~5× |
 | `POST /api/v1/payments` → reserva `CONFIRMED` + QR | `~15,000–25,000 ms` | **`259 ms`** | ~60× |
 
 *(Nota de desarrollo: con `opcache.validate_timestamps = 0`, tras editar código PHP de un servicio basta ejecutar `docker compose restart <servicio>` para recargar OPcache.)*

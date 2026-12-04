@@ -47,7 +47,7 @@ export function Login() {
         user: result.user,
         expiresAt: Date.now() + result.expires_in * 1000,
       });
-      router.replace(safeReturnPath(params.get("next")));
+      router.replace(safeReturnPath(params.get("next"), result.user.role));
     } catch (error) {
       setError(
         error instanceof ApiError && error.status === 401

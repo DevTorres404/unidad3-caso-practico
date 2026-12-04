@@ -155,6 +155,7 @@ services:
       - "${GATEWAY_PORT:-8000}:8000"
     volumes:
       - ./services/api-gateway:/var/www/html
+      - gateway_vendor:/var/www/html/vendor
     environment:
       CACHE_STORE: redis
       SESSION_DRIVER: array
@@ -191,6 +192,7 @@ services:
       - "127.0.0.1:${EVENTS_SERVICE_PORT:-8001}:8000"
     volumes:
       - ./services/events-service:/var/www/html
+      - events_vendor:/var/www/html/vendor
     environment:
       CACHE_STORE: redis
       SESSION_DRIVER: array
@@ -232,6 +234,7 @@ services:
       - "127.0.0.1:${AVAILABILITY_SERVICE_PORT:-8002}:8000"
     volumes:
       - ./services/availability-service:/var/www/html
+      - availability_vendor:/var/www/html/vendor
     environment:
       CACHE_STORE: redis
       SESSION_DRIVER: array
@@ -273,6 +276,7 @@ services:
     command: ["php", "artisan", "rabbitmq:consume-availability"]
     volumes:
       - ./services/availability-service:/var/www/html
+      - availability_vendor:/var/www/html/vendor
     environment:
       SERVICE_NAME: availability-worker
       CACHE_STORE: redis
@@ -307,6 +311,7 @@ services:
       - "127.0.0.1:${BOOKINGS_SERVICE_PORT:-8003}:8000"
     volumes:
       - ./services/bookings-service:/var/www/html
+      - bookings_vendor:/var/www/html/vendor
     environment:
       CACHE_STORE: redis
       SESSION_DRIVER: array
@@ -354,6 +359,7 @@ services:
     command: ["php", "artisan", "rabbitmq:consume-bookings"]
     volumes:
       - ./services/bookings-service:/var/www/html
+      - bookings_vendor:/var/www/html/vendor
     environment:
       SERVICE_NAME: bookings-worker
       AVAILABILITY_SERVICE_URL: http://availability-service:8000
@@ -391,6 +397,7 @@ services:
       - "127.0.0.1:${PAYMENTS_SERVICE_PORT:-8004}:8000"
     volumes:
       - ./services/payments-service:/var/www/html
+      - payments_vendor:/var/www/html/vendor
     environment:
       CACHE_STORE: redis
       SESSION_DRIVER: array
@@ -477,3 +484,8 @@ volumes:
   payments_db_data:
   redis_data:
   rabbitmq_data:
+  gateway_vendor:
+  events_vendor:
+  availability_vendor:
+  bookings_vendor:
+  payments_vendor:

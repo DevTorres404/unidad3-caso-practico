@@ -40,11 +40,12 @@ COPY docker/php/php.ini /usr/local/etc/php/conf.d/99-ticketing.ini
 COPY docker/php/zz-fpm.conf /usr/local/etc/php-fpm.d/zz-ticketing.conf
 COPY docker/nginx/default.conf /etc/nginx/http.d/default.conf
 COPY docker/php/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
+COPY docker/php/ensure-vendor.sh /usr/local/bin/ensure-vendor.sh
 COPY docker/php/entrypoint-worker.sh /usr/local/bin/entrypoint-worker.sh
 COPY docker/php/entrypoint-web.sh /usr/local/bin/entrypoint-web.sh
 
-RUN sed -i 's/\r$//' /usr/local/bin/entrypoint-worker.sh /usr/local/bin/entrypoint-web.sh \
-    && chmod +x /usr/local/bin/entrypoint-worker.sh /usr/local/bin/entrypoint-web.sh \
+RUN sed -i 's/\r$//' /usr/local/bin/ensure-vendor.sh /usr/local/bin/entrypoint-worker.sh /usr/local/bin/entrypoint-web.sh \
+    && chmod +x /usr/local/bin/ensure-vendor.sh /usr/local/bin/entrypoint-worker.sh /usr/local/bin/entrypoint-web.sh \
     && mkdir -p /var/www/html /run/nginx /var/log/supervisor
 
 WORKDIR /var/www/html

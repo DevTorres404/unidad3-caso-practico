@@ -61,7 +61,7 @@ export function Register() {
         user: result.user,
         expiresAt: Date.now() + result.expires_in * 1000,
       });
-      router.replace(safeReturnPath(nextParam));
+      router.replace(safeReturnPath(nextParam, result.user.role));
     } catch (error) {
       setError(
         error instanceof ApiError && error.status === 409

@@ -10,6 +10,7 @@ use App\Models\Organizer;
 use App\Models\Section;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 
 class EventsDemoSeeder extends Seeder
 {
@@ -160,6 +161,7 @@ class EventsDemoSeeder extends Seeder
         }
 
         if (! app()->environment('testing')) {
+            Cache::increment('events:catalog:version');
             Artisan::call('events:sync-seats');
         }
     }

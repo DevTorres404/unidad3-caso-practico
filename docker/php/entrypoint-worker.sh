@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+/usr/local/bin/ensure-vendor.sh
+
 if [ -f "/var/www/html/artisan" ]; then
     exec "$@"
 else

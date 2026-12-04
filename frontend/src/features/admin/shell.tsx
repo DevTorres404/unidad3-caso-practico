@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   CalendarDays,
   LayoutDashboard,
@@ -16,6 +16,7 @@ import { BrandLogo } from "@/components/brand-logo";
 // Sidebar, workspace switcher and bordered header adapted from the Chronicle mockup.
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const session = useSession();
   return (
     <div className="admin-app">
@@ -80,7 +81,10 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               variant="ghost"
               size="icon"
               aria-label="Cerrar sesión"
-              onClick={() => saveSession(null)}
+              onClick={() => {
+                saveSession(null);
+                router.replace("/ingresar");
+              }}
             >
               <LogOut size={16} />
             </Button>
