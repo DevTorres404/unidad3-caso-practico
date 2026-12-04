@@ -27,7 +27,17 @@ class RequestLoggingMiddleware
             'correlation_id' => $request->attributes->get('correlation_id') ?? $request->header('X-Correlation-Id'),
         ];
 
-        $userId = $request->header('X-User-Id');
+        $tenantId = $request->attributes->get('resolved_tenant_id');
+        if (is_string($tenantId) && $tenantId !== '') {
+            $context['tenant_id'] = $tenantId;
+        }
+
+        $tenantSlug = $request->attributes->get('resolved_tenant_slug');
+        if (is_string($tenantSlug) && $tenantSlug !== '') {
+            $context['tenant_slug'] = $tenantSlug;
+        }
+
+        $userId = $request->attributes->get('auth_user_id');
         if (is_string($userId) && $userId !== '') {
             $context['user_id'] = $userId;
         }

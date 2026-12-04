@@ -24,7 +24,8 @@
         <env name="APP_ENV" value="testing"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
-        <env name="CACHE_STORE" value="array"/>
+        <server name="CACHE_STORE" value="array" force="true"/>
+        <env name="CACHE_STORE" value="array" force="true"/>
                                                         <env name="INTERNAL_SERVICE_TOKEN" value="change-me-internal-service-token-2026"/>
         <env name="TICKET_SIGNING_SECRET" value="test-ticket-secret-2026"/>
         <env name="MAIL_MAILER" value="array"/>
