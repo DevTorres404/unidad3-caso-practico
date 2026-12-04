@@ -7,8 +7,8 @@ export const session: Session = {
     email: "user1@luna-live.test",
     role: "USER",
     name: "Usuario 1",
-    tenant_id: "10000000-0000-4000-8000-000000000001",
-    tenant_slug: "luna-live",
+    tenant_id: null,
+    tenant_slug: null,
   },
 };
 export const event: TicketEvent = {

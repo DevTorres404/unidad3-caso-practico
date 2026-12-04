@@ -2,23 +2,22 @@ import type {
   AdminBookingSummary,
   AdminEventTicketsResponse,
   BookingStatus,
+  Category,
   Envelope,
+  EventStatus,
   Page,
   PlatformMetricsOverview,
   Problem,
+  Section,
   Tenant,
   TenantBranding,
   TenantMetricsDetail,
   TenantStatus,
+  TicketEvent,
   User,
 } from "./models";
-import {
-  readPlatformSession,
-  readSession,
-  savePlatformSession,
-  saveSession,
-} from "./session";
-import { getActiveTenantSlug, normalizeTenantSlug } from "./tenant";
+import { clearSession, readSession } from "./session";
+import { normalizeTenantSlug } from "./tenant";
 
 export class ApiError extends Error {
   constructor(
@@ -41,6 +40,13 @@ export interface ApiOptions extends Omit<RequestInit, "body"> {
   scope?: ApiScope;
 }
 
+export interface AuthResponse {
+  token: string;
+  token_type: string;
+  expires_in: number;
+  user: User;
+}
+
 export function retryDelay(
   value: string | null,
   now = Date.now(),
@@ -50,13 +56,6 @@ export function retryDelay(
     ? Number(value)
     : (Date.parse(value) - now) / 1000;
   return Number.isFinite(seconds) ? Math.max(0, Math.ceil(seconds)) : undefined;
-}
-
-function inferScope(path: string, explicit?: ApiScope): ApiScope {
-  if (explicit) return explicit;
-  if (path === "/platform" || path.startsWith("/platform/")) return "platform";
-  if (path === "/tenants" || path.startsWith("/tenants/")) return "public";
-  return "tenant";
 }
 
 function problemErrorCode(problem?: Problem): string {
@@ -75,13 +74,15 @@ const PROBLEM_MESSAGES: Record<string, string> = {
   "tenant-suspended":
     "Esta organización está suspendida temporalmente y no admite operaciones.",
   "tenant-mismatch":
-    "Tu sesión pertenece a otra organización. Inicia sesión nuevamente en esta organización.",
+    "No tienes autorización para operar sobre los recursos de otra organización.",
   "role-forbidden-purchase":
     "Las cuentas de administrador no pueden comprar, reservar ni pagar entradas.",
   "role-forbidden":
     "Tu rol actual no tiene permisos para acceder a este recurso.",
   "tenant-already-exists":
     "Ya existe una organización registrada con ese identificador (slug).",
+  "email-already-registered":
+    "Ya existe una cuenta registrada con ese correo electrónico.",
 };
 
 export async function api<T>(
@@ -91,24 +92,21 @@ export async function api<T>(
     authenticated = false,
     idempotencyKey,
     tenantSlug,
-    scope: explicitScope,
+    scope: _scope,
     ...options
   }: ApiOptions = {},
 ): Promise<T> {
+  void _scope;
   if (
     !path.startsWith("/") ||
     path.startsWith("//") ||
     path.includes("..") ||
     path.includes("://")
-  )
+  ) {
     throw new Error("Ruta API inválida");
+  }
 
-  const scope = inferScope(path, explicitScope);
-  const resolvedSlug =
-    scope === "tenant"
-      ? (normalizeTenantSlug(tenantSlug) ?? getActiveTenantSlug())
-      : null;
-
+  const resolvedSlug = normalizeTenantSlug(tenantSlug);
   const headers = new Headers(options.headers);
   headers.set("Accept", "application/json");
   headers.set("X-Correlation-Id", crypto.randomUUID());
@@ -120,21 +118,10 @@ export async function api<T>(
 
   let usedToken: string | undefined;
   if (authenticated) {
-    if (scope === "platform") {
-      const platformSession = readPlatformSession();
-      if (!platformSession)
-        throw new ApiError(
-          401,
-          "Inicia sesión en la consola de plataforma para continuar.",
-        );
-      usedToken = platformSession.token;
-      headers.set("Authorization", `Bearer ${platformSession.token}`);
-    } else {
-      const session = readSession(resolvedSlug);
-      if (!session) throw new ApiError(401, "Inicia sesión para continuar.");
-      usedToken = session.token;
-      headers.set("Authorization", `Bearer ${session.token}`);
-    }
+    const session = readSession();
+    if (!session) throw new ApiError(401, "Inicia sesión para continuar.");
+    usedToken = session.token;
+    headers.set("Authorization", `Bearer ${session.token}`);
   }
 
   const timeout = AbortSignal.timeout(15000);
@@ -166,23 +153,8 @@ export async function api<T>(
     const code = problemErrorCode(payload);
 
     if (response.status === 401 && authenticated) {
-      if (scope === "platform") {
-        if (readPlatformSession()?.token === usedToken) {
-          savePlatformSession(null);
-        }
-      } else if (resolvedSlug && readSession(resolvedSlug)?.token === usedToken) {
-        saveSession(null, resolvedSlug);
-      }
-    }
-
-    if (
-      response.status === 403 &&
-      code === "tenant-mismatch" &&
-      scope === "tenant" &&
-      resolvedSlug
-    ) {
-      if (!usedToken || readSession(resolvedSlug)?.token === usedToken) {
-        saveSession(null, resolvedSlug);
+      if (readSession()?.token === usedToken) {
+        clearSession();
       }
     }
 
@@ -222,19 +194,130 @@ export function errorMessage(error: unknown) {
     : "No se pudo completar la operación.";
 }
 
-export async function listTenants(): Promise<Tenant[]> {
-  const response = await api<Envelope<Tenant[]>>("/tenants", {
-    scope: "public",
+export function login(email: string, password: string): Promise<AuthResponse> {
+  return api<AuthResponse>("/auth/login", {
+    method: "POST",
+    body: { email, password },
   });
+}
+
+export function register(
+  name: string,
+  email: string,
+  password: string,
+  passwordConfirmation = password,
+): Promise<AuthResponse> {
+  return api<AuthResponse>("/auth/register", {
+    method: "POST",
+    body: {
+      name,
+      email,
+      password,
+      password_confirmation: passwordConfirmation,
+    },
+  });
+}
+
+export async function listTenants(): Promise<Tenant[]> {
+  const response = await api<Envelope<Tenant[]>>("/tenants");
   return response.data;
 }
 
 export async function getTenant(slug: string): Promise<Tenant> {
   const response = await api<Envelope<Tenant>>(
     `/tenants/${encodeURIComponent(slug)}`,
-    { scope: "public" },
   );
   return response.data;
+}
+
+function adminTenantSlug(explicit?: string | null): string | null {
+  return explicit ?? readSession()?.user.tenant_slug ?? null;
+}
+
+export interface EventMutationPayload {
+  title: string;
+  description?: string | null;
+  image_url?: string | null;
+  category: Category;
+  organizer_id?: string;
+  venue_name: string;
+  venue_address: string;
+  starts_at: string;
+  ends_at: string;
+  status?: EventStatus;
+}
+
+export function createEvent(
+  payload: EventMutationPayload,
+  tenantSlug?: string | null,
+): Promise<Envelope<TicketEvent>> {
+  return api<Envelope<TicketEvent>>("/events", {
+    method: "POST",
+    authenticated: true,
+    tenantSlug: adminTenantSlug(tenantSlug),
+    body: payload,
+  });
+}
+
+export function updateEvent(
+  eventId: string,
+  payload: Partial<EventMutationPayload>,
+  tenantSlug?: string | null,
+): Promise<Envelope<TicketEvent>> {
+  return api<Envelope<TicketEvent>>(`/events/${encodeURIComponent(eventId)}`, {
+    method: "PUT",
+    authenticated: true,
+    tenantSlug: adminTenantSlug(tenantSlug),
+    body: payload,
+  });
+}
+
+export function publishEvent(
+  eventId: string,
+  payload: Partial<EventMutationPayload> = {},
+  tenantSlug?: string | null,
+): Promise<Envelope<TicketEvent>> {
+  return updateEvent(
+    eventId,
+    { ...payload, status: "PUBLISHED" },
+    tenantSlug,
+  );
+}
+
+export function cancelEvent(
+  eventId: string,
+  tenantSlug?: string | null,
+): Promise<void> {
+  return api<void>(`/events/${encodeURIComponent(eventId)}`, {
+    method: "DELETE",
+    authenticated: true,
+    tenantSlug: adminTenantSlug(tenantSlug),
+  });
+}
+
+export interface SectionMutationPayload {
+  name: string;
+  category: Section["category"];
+  price_cents: number;
+  currency?: string;
+  rows_count: number;
+  seats_per_row: number;
+}
+
+export function createSection(
+  eventId: string,
+  payload: SectionMutationPayload,
+  tenantSlug?: string | null,
+): Promise<Envelope<Section>> {
+  return api<Envelope<Section>>(
+    `/events/${encodeURIComponent(eventId)}/sections`,
+    {
+      method: "POST",
+      authenticated: true,
+      tenantSlug: adminTenantSlug(tenantSlug),
+      body: { currency: "USD", ...payload },
+    },
+  );
 }
 
 export interface AdminBookingsFilter {
@@ -262,7 +345,7 @@ export function listAdminBookings(
     `/admin/bookings${qs ? `?${qs}` : ""}`,
     {
       authenticated: true,
-      tenantSlug,
+      tenantSlug: adminTenantSlug(tenantSlug),
     },
   );
 }
@@ -287,7 +370,7 @@ export function listAdminEventTickets(
     `/admin/events/${encodeURIComponent(eventId)}/tickets${qs ? `?${qs}` : ""}`,
     {
       authenticated: true,
-      tenantSlug,
+      tenantSlug: adminTenantSlug(tenantSlug),
     },
   );
 }
@@ -295,28 +378,13 @@ export function listAdminEventTickets(
 export function platformLogin(
   email: string,
   password: string,
-): Promise<{
-  token: string;
-  token_type: string;
-  expires_in: number;
-  user: User;
-}> {
-  return api<{
-    token: string;
-    token_type: string;
-    expires_in: number;
-    user: User;
-  }>("/platform/auth/login", {
-    method: "POST",
-    scope: "platform",
-    body: { email, password },
-  });
+): Promise<AuthResponse> {
+  return login(email, password);
 }
 
 export async function listPlatformTenants(): Promise<Tenant[]> {
   const response = await api<Envelope<Tenant[]>>("/platform/tenants", {
     authenticated: true,
-    scope: "platform",
   });
   return response.data;
 }
@@ -334,7 +402,6 @@ export async function createPlatformTenant(
   const response = await api<Envelope<Tenant>>("/platform/tenants", {
     method: "POST",
     authenticated: true,
-    scope: "platform",
     body: payload,
   });
   return response.data;
@@ -355,7 +422,6 @@ export async function updatePlatformTenant(
     {
       method: "PATCH",
       authenticated: true,
-      scope: "platform",
       body: payload,
     },
   );
@@ -365,7 +431,6 @@ export async function updatePlatformTenant(
 export function getPlatformMetricsOverview(): Promise<PlatformMetricsOverview> {
   return api<PlatformMetricsOverview>("/platform/metrics/overview", {
     authenticated: true,
-    scope: "platform",
   });
 }
 
@@ -376,7 +441,6 @@ export function getPlatformTenantMetrics(
     `/platform/tenants/${encodeURIComponent(tenantId)}/metrics`,
     {
       authenticated: true,
-      scope: "platform",
     },
   );
 }

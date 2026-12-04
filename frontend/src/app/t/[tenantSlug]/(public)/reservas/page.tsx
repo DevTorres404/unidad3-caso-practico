@@ -1,10 +1,5 @@
-import { CustomerRouteGuard } from "@/components/auth-gate";
-import { BookingHistory } from "@/features/bookings/history";
+import { redirect } from "next/navigation";
 
-export default function TenantBookingsPage() {
-  return (
-    <CustomerRouteGuard requireAuth>
-      <BookingHistory />
-    </CustomerRouteGuard>
-  );
+export default function LegacyTenantBookingsRedirect() {
+  redirect("/mis-reservas");
 }

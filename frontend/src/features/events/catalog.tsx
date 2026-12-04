@@ -1,5 +1,6 @@
 "use client";
 import { useState, type FormEvent } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   Search,
   ArrowRight,
@@ -11,9 +12,9 @@ import {
   Ticket,
 } from "lucide-react";
 import { useResource } from "@/lib/hooks";
-import type { Category, Page, TicketEvent } from "@/lib/models";
+import type { Category, Envelope, Page, Tenant, TicketEvent } from "@/lib/models";
 import { categories } from "@/lib/rules";
-import { useTenant } from "@/components/tenant-provider";
+import { normalizeTenantSlug } from "@/lib/tenant";
 import { EventCard } from "@/components/event-card";
 import { Empty, ErrorPanel, Loading } from "@/components/feedback";
 import { Button } from "@/components/ui/button";
@@ -21,22 +22,30 @@ import { Button } from "@/components/ui/button";
 const icons = { CONCERT: Mic2, SPORTS: Trophy, SHOW: Drama };
 
 export function Catalog() {
-  const { tenantSlug, tenant } = useTenant();
+  const searchParams = useSearchParams();
+  const initialTenant = normalizeTenantSlug(searchParams.get("tenant")) ?? "";
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState<Category | "">("");
+  const [tenantSlug, setTenantSlug] = useState(initialTenant);
   const [page, setPage] = useState(1);
 
   const params = new URLSearchParams({ page: String(page) });
   if (search) params.set("q", search);
   if (category) params.set("category", category);
+  if (tenantSlug) params.set("tenant_slug", tenantSlug);
 
   const { data, error, loading, refresh } = useResource<Page<TicketEvent>>(
     `/events?${params}`,
     false,
-    0,
-    { tenantSlug },
   );
+  const tenantsResource = useResource<Envelope<Tenant[]>>("/tenants", false);
+  const activeTenants =
+    tenantsResource.data?.data.filter((item) => item.status === "ACTIVE") ?? [];
+
+  const visibleEvents =
+    data?.data.filter((event) => event.tenant?.status !== "SUSPENDED") ?? [];
+  const selectedTenant = activeTenants.find((item) => item.slug === tenantSlug);
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -51,9 +60,7 @@ export function Catalog() {
           <div className="catalog-hero-copy">
             <span className="eyebrow">
               <span className="live-dot" />
-              {tenant?.name
-                ? `${tenant.name.toUpperCase()} · CARTELERA OFICIAL`
-                : "ENCUENTRA TU PRÓXIMO PLAN"}
+              ENCUENTRA TU PRÓXIMO PLAN
             </span>
             <h1>
               Descubre algo
@@ -61,8 +68,8 @@ export function Catalog() {
               <span>que quieras vivir.</span>
             </h1>
             <p>
-              {tenant?.branding?.tagline ||
-                "Conciertos, deportes y espectáculos. Un lugar para cada emoción."}
+              Conciertos, deportes y espectáculos de múltiples organizadores en
+              un solo lugar.
             </p>
             <form className="search-bar" onSubmit={submit}>
               <Search size={21} aria-hidden />
@@ -120,8 +127,7 @@ export function Catalog() {
           </div>
           <aside className="catalog-visual" aria-label="Experiencias Butaca">
             <span className="auth-visual-tag">
-              <Sparkles size={15} aria-hidden="true" />{" "}
-              {tenant?.name ? tenant.name.toUpperCase() : "SAL DE LA RUTINA"}
+              <Sparkles size={15} aria-hidden="true" /> SAL DE LA RUTINA
             </span>
             <div className="catalog-visual-heading">
               <p>
@@ -153,9 +159,11 @@ export function Catalog() {
               <h2>
                 {search
                   ? `Resultados para “${search}”`
-                  : category
-                    ? categories[category]
-                    : "Próximos eventos"}
+                  : selectedTenant
+                    ? selectedTenant.name
+                    : category
+                      ? categories[category]
+                      : "Próximos eventos"}
               </h2>
             </div>
             {data && (
@@ -164,15 +172,59 @@ export function Catalog() {
               </span>
             )}
           </div>
+          {activeTenants.length > 0 && (
+            <div
+              className="organizer-filter-bar"
+              role="group"
+              aria-label="Filtrar por organizador"
+            >
+              <button
+                type="button"
+                className={!tenantSlug ? "selected" : ""}
+                aria-pressed={!tenantSlug}
+                onClick={() => {
+                  setTenantSlug("");
+                  setPage(1);
+                }}
+              >
+                Todos
+              </button>
+              {activeTenants.map((organizer) => {
+                const dotColor =
+                  organizer.branding?.accent_color ??
+                  organizer.branding?.primary_color ??
+                  undefined;
+                return (
+                  <button
+                    key={organizer.id}
+                    type="button"
+                    className={tenantSlug === organizer.slug ? "selected" : ""}
+                    aria-pressed={tenantSlug === organizer.slug}
+                    onClick={() => {
+                      setTenantSlug(organizer.slug);
+                      setPage(1);
+                    }}
+                  >
+                    <span
+                      className="tenant-dot"
+                      style={dotColor ? { backgroundColor: dotColor } : undefined}
+                      aria-hidden="true"
+                    />
+                    {organizer.name}
+                  </button>
+                );
+              })}
+            </div>
+          )}
           <ErrorPanel error={error} retry={refresh} />
           {loading && <Loading text="Buscando tu próximo evento…" />}
-          {data?.data.length === 0 && (
+          {data && visibleEvents.length === 0 && (
             <Empty title="Todavía no hay eventos para esta búsqueda">
-              <p>Prueba otra categoría o cambia las palabras de búsqueda.</p>
+              <p>Prueba otra categoría, organizador o cambia las palabras de búsqueda.</p>
             </Empty>
           )}
           <div className="event-grid">
-            {data?.data.map((event) => (
+            {visibleEvents.map((event) => (
               <EventCard key={event.id} event={event} />
             ))}
           </div>

@@ -1,1 +1,5 @@
-export { AdminSalesPage as default } from "@/features/admin/sales-page";
+import { redirect } from "next/navigation";
+
+export default function LegacyTenantAdminSalesRedirect() {
+  redirect("/admin/ventas");
+}

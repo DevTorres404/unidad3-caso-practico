@@ -7,9 +7,22 @@ import {
   PlatformRouteGuard,
 } from "./auth-gate";
 import { navigation } from "@/test/setup";
-import { savePlatformSession, saveSession } from "@/lib/session";
+import { clearSession, writeSession } from "@/lib/session";
 import { session } from "@/test/fixtures";
 import type { Session } from "@/lib/models";
+
+const adminSession: Session = {
+  token: "admin-token",
+  expiresAt: Date.now() + 3600000,
+  user: {
+    id: "admin-1",
+    email: "admin@luna-live.test",
+    name: "Luna Admin",
+    role: "ADMIN",
+    tenant_id: "10000000-0000-4000-8000-000000000001",
+    tenant_slug: "luna-live",
+  },
+};
 
 const platformSession: Session = {
   token: "platform-token",
@@ -26,7 +39,7 @@ const platformSession: Session = {
 
 describe("Route authorization", () => {
   it("redirects anonymous users and never renders protected data", async () => {
-    navigation.pathname = "/t/luna-live/reservas/b-1";
+    navigation.pathname = "/reservas/b-1";
     render(
       <AuthGate>
         <p>Datos privados</p>
@@ -34,30 +47,27 @@ describe("Route authorization", () => {
     );
     await waitFor(() =>
       expect(navigation.router.replace).toHaveBeenCalledWith(
-        "/t/luna-live/ingresar?next=%2Ft%2Fluna-live%2Freservas%2Fb-1",
+        "/ingresar?next=%2Freservas%2Fb-1",
       ),
     );
     expect(screen.queryByText("Datos privados")).not.toBeInTheDocument();
   });
 
-  it("denies USER access to administration and redirects to tenant catalog", async () => {
-    saveSession(session);
+  it("denies USER access to administration and redirects to /", async () => {
+    writeSession(session);
     render(
       <AuthGate admin>
         <p>Administrar eventos</p>
       </AuthGate>,
     );
-    expect(screen.getByText("Acceso restringido")).toBeInTheDocument();
     expect(screen.queryByText("Administrar eventos")).not.toBeInTheDocument();
     await waitFor(() =>
-      expect(navigation.router.replace).toHaveBeenCalledWith(
-        "/t/luna-live/eventos",
-      ),
+      expect(navigation.router.replace).toHaveBeenCalledWith("/"),
     );
   });
 
   it("admits admins and rejects expired credentials", () => {
-    saveSession({ ...session, user: { ...session.user, role: "ADMIN" } });
+    writeSession(adminSession);
     const view = render(
       <AuthGate admin>
         <p>Administrar eventos</p>
@@ -65,7 +75,7 @@ describe("Route authorization", () => {
     );
     expect(screen.getByText("Administrar eventos")).toBeInTheDocument();
     view.unmount();
-    saveSession({ ...session, expiresAt: Date.now() - 1 });
+    writeSession({ ...session, expiresAt: Date.now() - 1 });
     render(
       <AuthGate>
         <p>Datos privados</p>
@@ -74,8 +84,8 @@ describe("Route authorization", () => {
     expect(screen.queryByText("Datos privados")).not.toBeInTheDocument();
   });
 
-  it("redirects ADMIN out of customer purchase routes toward tenant admin", async () => {
-    saveSession({ ...session, user: { ...session.user, role: "ADMIN" } });
+  it("redirects ADMIN out of customer purchase routes toward /admin", async () => {
+    writeSession(adminSession);
     render(
       <CustomerRouteGuard>
         <p>Flujo de compra</p>
@@ -83,14 +93,12 @@ describe("Route authorization", () => {
     );
     expect(screen.queryByText("Flujo de compra")).not.toBeInTheDocument();
     await waitFor(() =>
-      expect(navigation.router.replace).toHaveBeenCalledWith(
-        "/t/luna-live/admin",
-      ),
+      expect(navigation.router.replace).toHaveBeenCalledWith("/admin"),
     );
   });
 
   it("redirects SUPER_ADMIN out of tenant routes to /platform and protects /platform", async () => {
-    savePlatformSession(platformSession);
+    writeSession(platformSession);
     const view = render(
       <AdminRouteGuard>
         <p>Panel admin</p>
@@ -111,7 +119,7 @@ describe("Route authorization", () => {
     );
     expect(screen.getByText("Consola global")).toBeInTheDocument();
 
-    savePlatformSession(null);
+    clearSession();
     render(
       <PlatformRouteGuard>
         <p>Consola global privada</p>
@@ -122,7 +130,7 @@ describe("Route authorization", () => {
     ).not.toBeInTheDocument();
     await waitFor(() =>
       expect(navigation.router.replace).toHaveBeenCalledWith(
-        "/platform/ingresar?next=%2Fplatform",
+        "/ingresar?next=%2Fplatform",
       ),
     );
   });

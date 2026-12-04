@@ -4,47 +4,39 @@ import { Plus, ArrowUpRight, ReceiptText } from "lucide-react";
 import { useResource, useSession } from "@/lib/hooks";
 import type { Page, TicketEvent } from "@/lib/models";
 import { useManagedEvents } from "@/lib/admin";
-import { tenantPath } from "@/lib/tenant";
-import { useTenant } from "@/components/tenant-provider";
 import { Card, CardContent } from "@/components/ui/card";
 import { ErrorPanel, Loading } from "@/components/feedback";
 import { EventsTable } from "./events";
 
 export function AdminOverview() {
-  const { tenantSlug, tenant } = useTenant();
-  const session = useSession(tenantSlug);
+  const session = useSession();
+  const tenantSlug = session?.user.tenant_slug ?? null;
+  const tenantName = session?.user.tenant_name ?? tenantSlug;
   const ids = useManagedEvents(session?.user.id ?? "", tenantSlug);
-  const resource = useResource<Page<TicketEvent>>("/events?page=1", false, 0, {
-    tenantSlug,
-  });
-
-  const newEventHref = tenantSlug
-    ? tenantPath(tenantSlug, "admin/eventos/nuevo")
-    : "/admin/eventos/nuevo";
-  const eventsHref = tenantSlug
-    ? tenantPath(tenantSlug, "admin/eventos")
-    : "/admin/eventos";
-  const salesHref = tenantSlug
-    ? tenantPath(tenantSlug, "admin/ventas")
-    : "/admin/ventas";
+  const resource = useResource<Page<TicketEvent>>(
+    session ? "/events?page=1" : null,
+    false,
+    0,
+    { tenantSlug },
+  );
 
   return (
     <>
       <div className="section-heading">
         <div>
-          <h1>Vista general</h1>
+          <h1>Resumen</h1>
           <p className="muted">
-            {tenant?.name
-              ? `Panel de gestión de ${tenant.name}.`
+            {tenantName
+              ? `Panel de gestión de ${tenantName}.`
               : "Organiza los próximos momentos de tu comunidad."}
           </p>
         </div>
         <div className="inline-actions">
-          <Link className="button-link secondary" href={salesHref}>
+          <Link className="button-link secondary" href="/admin/ventas">
             <ReceiptText size={16} />
             Ver ventas
           </Link>
-          <Link className="button-link" href={newEventHref}>
+          <Link className="button-link" href="/admin/eventos/nuevo">
             <Plus size={16} />
             Crear evento
           </Link>
@@ -57,7 +49,7 @@ export function AdminOverview() {
             <strong className="metric-value">
               {resource.data?.meta.total ?? "—"}
             </strong>
-            <p className="metric-foot">Disponibles en la cartelera del tenant</p>
+            <p className="metric-foot">Disponibles en tu cartelera</p>
           </CardContent>
         </Card>
         <Card>
@@ -73,7 +65,7 @@ export function AdminOverview() {
           <CardContent>
             <p className="metric-label">Tu espacio</p>
             <strong className="metric-value" style={{ fontSize: "1.4rem" }}>
-              {tenant?.name || "Administración"}
+              {tenantName || "Administración"}
             </strong>
             <p className="metric-foot">
               Eventos, localidades, ventas y boletos
@@ -84,7 +76,7 @@ export function AdminOverview() {
       <Card className="gap-0 py-0">
         <div className="card-heading">
           <h2>Próximos eventos publicados</h2>
-          <Link className="small inline-actions" href={eventsHref}>
+          <Link className="small inline-actions" href="/admin/eventos">
             Administrar eventos
             <ArrowUpRight size={14} />
           </Link>

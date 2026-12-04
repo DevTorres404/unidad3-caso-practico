@@ -1,10 +1,7 @@
 "use client";
 import { useEffect, type ReactNode } from "react";
-import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useHydrated, usePlatformSession, useSession } from "@/lib/hooks";
-import { tenantPath } from "@/lib/tenant";
-import { useTenant } from "./tenant-provider";
+import { useHydrated, useSession } from "@/lib/hooks";
 import { Loading } from "./feedback";
 
 export function CustomerRouteGuard({
@@ -15,14 +12,11 @@ export function CustomerRouteGuard({
   requireAuth?: boolean;
 }) {
   const ready = useHydrated();
-  const { tenantSlug } = useTenant();
-  const session = useSession(tenantSlug);
-  const platformSession = usePlatformSession();
+  const session = useSession();
   const router = useRouter();
   const pathname = usePathname();
 
-  const isSuperAdmin =
-    ready && platformSession?.user.role === "SUPER_ADMIN" && !session;
+  const isSuperAdmin = ready && session?.user.role === "SUPER_ADMIN";
   const isTenantAdmin = ready && session?.user.role === "ADMIN";
   const missingAuth = ready && requireAuth && !session;
 
@@ -32,25 +26,14 @@ export function CustomerRouteGuard({
       router.replace("/platform");
       return;
     }
-    if (isTenantAdmin && tenantSlug) {
-      router.replace(tenantPath(tenantSlug, "admin"));
+    if (isTenantAdmin) {
+      router.replace("/admin");
       return;
     }
     if (missingAuth) {
-      const loginTarget = tenantSlug
-        ? tenantPath(tenantSlug, "ingresar")
-        : "/ingresar";
-      router.replace(`${loginTarget}?next=${encodeURIComponent(pathname)}`);
+      router.replace(`/ingresar?next=${encodeURIComponent(pathname)}`);
     }
-  }, [
-    ready,
-    isSuperAdmin,
-    isTenantAdmin,
-    missingAuth,
-    tenantSlug,
-    router,
-    pathname,
-  ]);
+  }, [ready, isSuperAdmin, isTenantAdmin, missingAuth, router, pathname]);
 
   if (requireAuth && (!ready || !session)) {
     return <Loading text="Comprobando tu sesión…" />;
@@ -67,19 +50,13 @@ export function CustomerRouteGuard({
 
 export function AdminRouteGuard({ children }: { children: ReactNode }) {
   const ready = useHydrated();
-  const { tenantSlug } = useTenant();
-  const session = useSession(tenantSlug);
-  const platformSession = usePlatformSession();
+  const session = useSession();
   const router = useRouter();
   const pathname = usePathname();
 
-  const isSuperAdmin =
-    ready && platformSession?.user.role === "SUPER_ADMIN" && !session;
-  const wrongRole =
-    ready &&
-    Boolean(session) &&
-    (session!.user.role !== "ADMIN" ||
-      (Boolean(tenantSlug) && session!.user.tenant_slug !== tenantSlug));
+  const isSuperAdmin = ready && session?.user.role === "SUPER_ADMIN";
+  const isCustomer = ready && session?.user.role === "USER";
+  const authorized = ready && session?.user.role === "ADMIN";
 
   useEffect(() => {
     if (!ready) return;
@@ -88,16 +65,13 @@ export function AdminRouteGuard({ children }: { children: ReactNode }) {
       return;
     }
     if (!session) {
-      const loginTarget = tenantSlug
-        ? tenantPath(tenantSlug, "ingresar")
-        : "/ingresar";
-      router.replace(`${loginTarget}?next=${encodeURIComponent(pathname)}`);
+      router.replace(`/ingresar?next=${encodeURIComponent(pathname)}`);
       return;
     }
-    if (wrongRole) {
-      router.replace(tenantSlug ? tenantPath(tenantSlug, "eventos") : "/");
+    if (isCustomer) {
+      router.replace("/");
     }
-  }, [ready, isSuperAdmin, session, wrongRole, tenantSlug, router, pathname]);
+  }, [ready, isSuperAdmin, isCustomer, session, router, pathname]);
 
   if (!ready || !session) {
     return <Loading text="Comprobando tu sesión…" />;
@@ -105,36 +79,36 @@ export function AdminRouteGuard({ children }: { children: ReactNode }) {
   if (isSuperAdmin) {
     return <Loading text="Redirigiendo a la consola de plataforma…" />;
   }
-  if (wrongRole) {
-    return (
-      <div className="empty-state">
-        <h1>Acceso restringido</h1>
-        <p>Esta sección está disponible únicamente para administradores.</p>
-        <Link href={tenantSlug ? tenantPath(tenantSlug, "eventos") : "/"}>
-          Volver al catálogo
-        </Link>
-      </div>
-    );
+  if (!authorized) {
+    return <Loading text="Redirigiendo al catálogo…" />;
   }
   return children;
 }
 
 export function PlatformRouteGuard({ children }: { children: ReactNode }) {
   const ready = useHydrated();
-  const platformSession = usePlatformSession();
+  const session = useSession();
   const router = useRouter();
   const pathname = usePathname();
 
-  const authorized = ready && platformSession?.user.role === "SUPER_ADMIN";
+  const isTenantAdmin = ready && session?.user.role === "ADMIN";
+  const isCustomer = ready && session?.user.role === "USER";
+  const authorized = ready && session?.user.role === "SUPER_ADMIN";
 
   useEffect(() => {
     if (!ready) return;
-    if (!authorized) {
-      router.replace(
-        `/platform/ingresar?next=${encodeURIComponent(pathname)}`,
-      );
+    if (!session) {
+      router.replace(`/ingresar?next=${encodeURIComponent(pathname)}`);
+      return;
     }
-  }, [ready, authorized, router, pathname]);
+    if (isTenantAdmin) {
+      router.replace("/admin");
+      return;
+    }
+    if (isCustomer) {
+      router.replace("/");
+    }
+  }, [ready, session, isTenantAdmin, isCustomer, router, pathname]);
 
   if (!authorized) {
     return <Loading text="Comprobando sesión de plataforma…" />;

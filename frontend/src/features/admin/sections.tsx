@@ -2,10 +2,10 @@
 import { useRef, useState, type FormEvent } from "react";
 import { Plus, Pencil, Trash2 } from "lucide-react";
 import type { Section, TicketEvent } from "@/lib/models";
-import { api } from "@/lib/api";
+import { api, createSection } from "@/lib/api";
+import { useSession } from "@/lib/hooks";
 import { priceToCents } from "@/lib/admin";
 import { canEditStructure, money } from "@/lib/rules";
-import { useTenant } from "@/components/tenant-provider";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ErrorPanel } from "@/components/feedback";
@@ -24,7 +24,8 @@ export function SectionManager({
   event: TicketEvent;
   onChange: () => Promise<void>;
 }) {
-  const { tenantSlug } = useTenant();
+  const session = useSession();
+  const tenantSlug = session?.user.tenant_slug ?? null;
   const [dialog, setDialog] = useState<{ section?: Section } | null>(null);
   const [removing, setRemoving] = useState<Section>();
   const [error, setError] = useState<unknown>();
@@ -163,7 +164,8 @@ function SectionDialog({
   onClose: () => void;
   onSaved: () => Promise<void>;
 }) {
-  const { tenantSlug } = useTenant();
+  const session = useSession();
+  const tenantSlug = session?.user.tenant_slug ?? null;
   const [name, setName] = useState(initial?.name ?? "");
   const [category, setCategory] = useState<Section["category"]>(
     initial?.category ?? "GENERAL",
@@ -198,22 +200,24 @@ function SectionDialog({
     setBusy(true);
     setError(undefined);
     try {
-      await api(
-        `/events/${eventId}/sections${initial ? `/${initial.id}` : ""}`,
-        {
-          method: initial ? "PUT" : "POST",
+      const payload = {
+        name: name.trim(),
+        category,
+        price_cents: cents,
+        currency: "USD",
+        rows_count: rows,
+        seats_per_row: seats,
+      };
+      if (initial) {
+        await api(`/events/${eventId}/sections/${initial.id}`, {
+          method: "PUT",
           authenticated: true,
           tenantSlug,
-          body: {
-            name: name.trim(),
-            category,
-            price_cents: cents,
-            currency: "USD",
-            rows_count: rows,
-            seats_per_row: seats,
-          },
-        },
-      );
+          body: payload,
+        });
+      } else {
+        await createSection(eventId, payload, tenantSlug);
+      }
       await onSaved();
       onClose();
     } catch (error) {

@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import type { Tenant } from "./models";
+import type { Tenant, TenantSummary } from "./models";
 
 const SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])$/;
 const HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
@@ -54,9 +54,10 @@ export function tenantPath(slug: string, subPath = ""): string {
 }
 
 export function tenantAccentStyle(
-  tenant?: Pick<Tenant, "branding"> | null,
+  tenant?: Pick<Tenant | TenantSummary, "branding"> | null,
 ): CSSProperties | undefined {
-  const color = tenant?.branding?.primary_color;
+  const color =
+    tenant?.branding?.accent_color ?? tenant?.branding?.primary_color;
   if (!color || !HEX_COLOR_PATTERN.test(color)) return undefined;
   return {
     "--tenant-accent": color,

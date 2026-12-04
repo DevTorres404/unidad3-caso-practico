@@ -3,11 +3,10 @@ import { useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft, Save, Trash2, Send } from "lucide-react";
-import { api } from "@/lib/api";
+import { api, cancelEvent, createEvent, updateEvent } from "@/lib/api";
 import { useResource, useSession } from "@/lib/hooks";
 import { rememberManagedEvent, toLocalInput, toUtc } from "@/lib/admin";
 import { categories, nextEventStates, statusLabels } from "@/lib/rules";
-import { tenantPath } from "@/lib/tenant";
 import type {
   Category,
   Envelope,
@@ -15,7 +14,6 @@ import type {
   Page,
   TicketEvent,
 } from "@/lib/models";
-import { useTenant } from "@/components/tenant-provider";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import {
@@ -42,11 +40,12 @@ const coverPresets = [
 ];
 
 export function EventEditor() {
-  const { tenantSlug } = useTenant();
+  const session = useSession();
+  const tenantSlug = session?.user.tenant_slug ?? null;
   const params = useParams<{ id?: string }>();
   const id = params.id;
   const resource = useResource<Envelope<TicketEvent>>(
-    id ? `/events/${id}` : null,
+    id && session ? `/events/${id}` : null,
     true,
     0,
     { tenantSlug },
@@ -58,8 +57,8 @@ export function EventEditor() {
 }
 
 function Editor({ initial }: { initial?: TicketEvent }) {
-  const { tenantSlug } = useTenant();
-  const session = useSession(tenantSlug);
+  const session = useSession();
+  const tenantSlug = session?.user.tenant_slug ?? null;
   const router = useRouter();
   const [current, setCurrent] = useState(initial);
   const [tab, setTab] = useState<"details" | "tickets">("details");
@@ -83,7 +82,7 @@ function Editor({ initial }: { initial?: TicketEvent }) {
   const submitting = useRef(false);
 
   const catalog = useResource<Page<TicketEvent>>(
-    initial ? null : "/events?page=1",
+    !initial && session ? "/events?page=1" : null,
     false,
     0,
     { tenantSlug },
@@ -103,9 +102,7 @@ function Editor({ initial }: { initial?: TicketEvent }) {
   const terminal =
     current?.status === "CANCELLED" || current?.status === "COMPLETED";
 
-  const eventsHref = tenantSlug
-    ? tenantPath(tenantSlug, "admin/eventos")
-    : "/admin/eventos";
+  const eventsHref = "/admin/eventos";
 
   function update<K extends keyof typeof fields>(
     key: K,
@@ -146,15 +143,9 @@ function Editor({ initial }: { initial?: TicketEvent }) {
         );
       if (!current && !body.organizer_id)
         throw new Error("Selecciona un organizador para el evento.");
-      const result = await api<Envelope<TicketEvent>>(
-        current ? `/events/${current.id}` : "/events",
-        {
-          method: current ? "PUT" : "POST",
-          body,
-          authenticated: true,
-          tenantSlug,
-        },
-      );
+      const result = current
+        ? await updateEvent(current.id, body, tenantSlug)
+        : await createEvent(body, tenantSlug);
       setCurrent(result.data);
       setFields((previous) => ({ ...previous, status: result.data.status }));
       setCancelPublication(false);
@@ -167,11 +158,7 @@ function Editor({ initial }: { initial?: TicketEvent }) {
             : "Evento creado. Ahora agrega al menos una localidad para publicarlo.",
       );
       if (!current) {
-        router.replace(
-          tenantSlug
-            ? tenantPath(tenantSlug, `admin/eventos/${result.data.id}`)
-            : `/admin/eventos/${result.data.id}`,
-        );
+        router.replace(`/admin/eventos/${result.data.id}`);
       }
     } catch (error) {
       setError(error);
@@ -194,11 +181,7 @@ function Editor({ initial }: { initial?: TicketEvent }) {
     setBusy(true);
     setError(undefined);
     try {
-      await api(`/events/${current.id}`, {
-        method: "DELETE",
-        authenticated: true,
-        tenantSlug,
-      });
+      await cancelEvent(current.id, tenantSlug);
       setRemove(false);
       setCurrent({ ...current, status: "CANCELLED" });
       setFields((previous) => ({ ...previous, status: "CANCELLED" }));

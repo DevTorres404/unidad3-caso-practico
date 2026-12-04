@@ -1,5 +1,5 @@
 "use client";
-import { useState, useRef, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -9,18 +9,17 @@ import {
   LockKeyhole,
   CheckCheck,
 } from "lucide-react";
-import { api, ApiError } from "@/lib/api";
-import type { User } from "@/lib/models";
-import { saveSession } from "@/lib/session";
+import { ApiError, register } from "@/lib/api";
+import { useHydrated, useSession } from "@/lib/hooks";
+import { writeSession } from "@/lib/session";
 import { safeReturnPath } from "@/lib/rules";
-import { tenantPath } from "@/lib/tenant";
-import { useTenant } from "@/components/tenant-provider";
 import { Button } from "@/components/ui/button";
-import { ErrorPanel } from "@/components/feedback";
+import { ErrorPanel, Loading } from "@/components/feedback";
 import { AuthFrame } from "./auth-frame";
 
 export function Register() {
-  const { tenantSlug, tenant } = useTenant();
+  const ready = useHydrated();
+  const session = useSession();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -32,12 +31,18 @@ export function Register() {
   const params = useSearchParams();
   const nextParam = params.get("next");
 
-  const loginBase = tenantSlug
-    ? tenantPath(tenantSlug, "ingresar")
-    : "/ingresar";
+  useEffect(() => {
+    if (!ready || !session) return;
+    router.replace(safeReturnPath(nextParam, session.user.role));
+  }, [ready, session, nextParam, router]);
+
+  if (ready && session) {
+    return <Loading text="Redirigiendo a tu espacio…" />;
+  }
+
   const loginHref = nextParam
-    ? `${loginBase}?next=${encodeURIComponent(nextParam)}`
-    : loginBase;
+    ? `/ingresar?next=${encodeURIComponent(nextParam)}`
+    : "/ingresar";
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -50,30 +55,18 @@ export function Register() {
     setBusy(true);
     setError(undefined);
     try {
-      const result = await api<{
-        token: string;
-        user: User;
-        expires_in: number;
-      }>("/auth/register", {
-        method: "POST",
-        tenantSlug,
-        body: {
-          name,
-          email,
-          password,
-          password_confirmation: passwordConfirmation,
-        },
-      });
-      const targetSlug = result.user.tenant_slug ?? tenantSlug;
-      saveSession(
-        {
-          token: result.token,
-          user: result.user,
-          expiresAt: Date.now() + result.expires_in * 1000,
-        },
-        targetSlug,
+      const result = await register(
+        name,
+        email,
+        password,
+        passwordConfirmation,
       );
-      router.replace(safeReturnPath(nextParam, result.user.role, targetSlug));
+      writeSession({
+        token: result.token,
+        user: result.user,
+        expiresAt: Date.now() + result.expires_in * 1000,
+      });
+      router.replace(safeReturnPath(nextParam, result.user.role));
     } catch (error) {
       setError(
         error instanceof ApiError && error.status === 409
@@ -96,11 +89,7 @@ export function Register() {
           empieza aquí.
         </>
       }
-      intro={
-        tenant?.name
-          ? `Crea tu cuenta en ${tenant.name} y guarda tu lugar para los próximos eventos.`
-          : "Crea tu cuenta y guarda un lugar para lo que quieres vivir."
-      }
+      intro="Crea tu cuenta y guarda un lugar para los próximos eventos."
     >
       <form onSubmit={submit} className="auth-login-form" aria-busy={busy}>
         <div className="auth-field">

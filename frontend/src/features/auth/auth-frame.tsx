@@ -4,14 +4,11 @@ import Link from "next/link";
 import {
   ArrowLeft,
   ArrowRight,
-  Building2,
   ShieldCheck,
   Sparkles,
   Ticket,
 } from "lucide-react";
 import { BrandLogo } from "@/components/brand-logo";
-import { useTenant } from "@/components/tenant-provider";
-import { tenantPath } from "@/lib/tenant";
 
 export function AuthFrame({
   children,
@@ -24,26 +21,18 @@ export function AuthFrame({
   title: ReactNode;
   intro: string;
 }) {
-  const { tenantSlug, tenant } = useTenant();
-  const homeHref = tenantSlug ? tenantPath(tenantSlug) : "/";
-
   return (
     <main className="auth-login">
       <section className="auth-login-panel" aria-labelledby="auth-title">
         <header className="auth-login-header">
-          <Link href={homeHref} className="brand" aria-label="Butaca, inicio">
+          <Link href="/" className="brand" aria-label="Butaca, inicio">
             <BrandLogo size={34} />
             <span>
               butaca<span className="brand-dot">.</span>
             </span>
           </Link>
           <div className="inline-actions">
-            {tenantSlug && (
-              <Link href="/" className="auth-back">
-                <Building2 size={14} /> Cambiar organización
-              </Link>
-            )}
-            <Link href={homeHref} className="auth-back">
+            <Link href="/" className="auth-back">
               <ArrowLeft size={15} /> Explorar eventos
             </Link>
           </div>
@@ -52,20 +41,6 @@ export function AuthFrame({
           <div className="auth-welcome-icon" aria-hidden="true">
             <Ticket size={24} strokeWidth={1.6} />
           </div>
-          {tenantSlug && (
-            <div className="tenant-pill mb-3">
-              <span
-                className="tenant-dot"
-                style={
-                  tenant?.branding?.primary_color
-                    ? { backgroundColor: tenant.branding.primary_color }
-                    : undefined
-                }
-                aria-hidden="true"
-              />
-              <span>{tenant?.name || tenantSlug}</span>
-            </div>
-          )}
           <p className="auth-eyebrow">{eyebrow}</p>
           <h1 id="auth-title">{title}</h1>
           <p className="auth-intro">{intro}</p>

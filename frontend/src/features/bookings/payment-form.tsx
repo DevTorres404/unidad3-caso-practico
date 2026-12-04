@@ -2,7 +2,6 @@
 import { useRef, useState } from "react";
 import { CreditCard, Landmark, WalletCards } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
-import { useSession } from "@/lib/hooks";
 import {
   intentStorage,
   paymentIntentKey,
@@ -16,7 +15,6 @@ import type {
   PaymentMethod,
   SimulationMode,
 } from "@/lib/models";
-import { useTenant } from "@/components/tenant-provider";
 import { useNow } from "@/components/countdown";
 import { ErrorPanel } from "@/components/feedback";
 import { Button } from "@/components/ui/button";
@@ -36,11 +34,9 @@ export function PaymentForm({
   booking: Booking;
   onProcessed: () => void;
 }) {
-  const { tenantSlug } = useTenant();
-  const session = useSession(tenantSlug);
   const now = useNow();
-  const scopeTenant = session?.user.tenant_slug ?? tenantSlug ?? "default";
-  const scope = paymentIntentKey(scopeTenant, booking.id);
+  const bookingTenantSlug = booking.tenant?.slug ?? booking.tenant_slug ?? null;
+  const scope = paymentIntentKey(bookingTenantSlug, booking.id);
   const [attempt, setAttempt] = useState<Intent<PaymentInput> | null>(() =>
     readIntent<PaymentInput>(scope),
   );
@@ -87,7 +83,7 @@ export function PaymentForm({
       const result = await api<Envelope<Payment>>("/payments", {
         method: "POST",
         authenticated: true,
-        tenantSlug,
+        tenantSlug: bookingTenantSlug,
         body: intent.payload,
         idempotencyKey: intent.key,
       });
@@ -105,7 +101,7 @@ export function PaymentForm({
           try {
             const history = await api<Envelope<Payment[]>>(
               `/bookings/${booking.id}/payments`,
-              { authenticated: true, tenantSlug },
+              { authenticated: true, tenantSlug: bookingTenantSlug },
             );
             const approved = history.data.find(
               (item) => item.status === "APPROVED",

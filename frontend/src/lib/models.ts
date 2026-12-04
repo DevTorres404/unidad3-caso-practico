@@ -6,8 +6,17 @@ export type UserRole = "USER" | "ADMIN" | "SUPER_ADMIN";
 
 export interface TenantBranding {
   primary_color: string | null;
+  accent_color?: string | null;
   logo_url: string | null;
   tagline: string | null;
+}
+
+export interface TenantSummary {
+  id: string;
+  slug: string;
+  name: string;
+  status?: TenantStatus;
+  branding?: TenantBranding;
 }
 
 export interface Tenant {
@@ -27,6 +36,7 @@ export interface User {
   role: UserRole;
   tenant_id: string | null;
   tenant_slug: string | null;
+  tenant_name?: string | null;
 }
 
 export interface Session {
@@ -50,6 +60,9 @@ export interface Section {
 export interface TicketEvent {
   id: string;
   tenant_id?: string;
+  tenant_slug?: string | null;
+  tenant_name?: string | null;
+  tenant?: TenantSummary | null;
   organizer_id: string;
   organizer?: { id: string; name: string };
   title: string;
@@ -105,8 +118,19 @@ export interface BookingItem {
 export interface Booking {
   id: string;
   tenant_id?: string;
+  tenant_slug?: string | null;
+  tenant_name?: string | null;
+  tenant?: TenantSummary | null;
   user_id: string;
   event_id: string;
+  event_title?: string;
+  event?: {
+    id: string;
+    title: string;
+    starts_at?: string | null;
+    venue_name?: string | null;
+    category?: Category | null;
+  } | null;
   status: BookingStatus;
   total_amount_cents: number;
   currency: string;

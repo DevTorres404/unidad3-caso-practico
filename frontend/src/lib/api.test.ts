@@ -1,16 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { api, ApiError, retryDelay } from "./api";
-import {
-  readPlatformSession,
-  readSession,
-  savePlatformSession,
-  saveSession,
-} from "./session";
+import { clearSession, readSession, writeSession } from "./session";
 import { session } from "@/test/fixtures";
 
 describe("API boundary", () => {
-  it("uses the gateway, trusted bearer, X-Tenant-Slug, correlation and stable idempotency", async () => {
-    saveSession(session);
+  it("uses the gateway, trusted bearer, optional X-Tenant-Slug, correlation and stable idempotency", async () => {
+    writeSession(session);
     const fetcher = vi
       .fn()
       .mockResolvedValue(
@@ -21,6 +16,7 @@ describe("API boundary", () => {
       method: "POST",
       authenticated: true,
       idempotencyKey: "same-key",
+      tenantSlug: "luna-live",
       body: { event_id: "event" },
     });
     expect(fetcher.mock.calls[0][0]).toBe("/api/v1/bookings");
@@ -32,8 +28,8 @@ describe("API boundary", () => {
     expect(options.body).toBe('{"event_id":"event"}');
   });
 
-  it("omits X-Tenant-Slug for public /tenants and /platform/* routes", async () => {
-    savePlatformSession({
+  it("omits X-Tenant-Slug by default on public, marketplace, and platform routes", async () => {
+    writeSession({
       token: "platform-token",
       expiresAt: Date.now() + 3600000,
       user: {
@@ -50,7 +46,7 @@ describe("API boundary", () => {
       .mockImplementation(() => Promise.resolve(Response.json({ data: [] })));
     vi.stubGlobal("fetch", fetcher);
 
-    await api("/tenants");
+    await api("/events");
     expect(fetcher.mock.calls[0][1].headers.has("X-Tenant-Slug")).toBe(false);
 
     await api("/platform/tenants", { authenticated: true });
@@ -58,24 +54,22 @@ describe("API boundary", () => {
     expect(fetcher.mock.calls[1][1].headers.get("Authorization")).toBe(
       "Bearer platform-token",
     );
-    expect(readPlatformSession()?.token).toBe("platform-token");
+    expect(readSession()?.token).toBe("platform-token");
   });
 
   it("does not disclose the bearer to public endpoints", async () => {
-    saveSession(session);
+    writeSession(session);
     const fetcher = vi
       .fn()
       .mockImplementation(() => Promise.resolve(Response.json({ data: [] })));
     vi.stubGlobal("fetch", fetcher);
     await api("/events");
     expect(fetcher.mock.calls[0][1].headers.has("Authorization")).toBe(false);
-    expect(fetcher.mock.calls[0][1].headers.get("X-Tenant-Slug")).toBe(
-      "luna-live",
-    );
+    expect(fetcher.mock.calls[0][1].headers.has("X-Tenant-Slug")).toBe(false);
   });
 
-  it("clears rejected sessions and never retries mutations automatically", async () => {
-    saveSession(session);
+  it("clears rejected sessions on 401 and never retries mutations automatically", async () => {
+    writeSession(session);
     const fetcher = vi
       .fn()
       .mockResolvedValue(Response.json({ status: 401 }, { status: 401 }));
@@ -87,8 +81,8 @@ describe("API boundary", () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
-  it("clears tenant session on 403 tenant-mismatch and formats role-forbidden-purchase", async () => {
-    saveSession(session);
+  it("formats 403 tenant-mismatch and role-forbidden-purchase cleanly", async () => {
+    writeSession(session);
     const fetcher = vi
       .fn()
       .mockResolvedValueOnce(
@@ -113,10 +107,12 @@ describe("API boundary", () => {
 
     await expect(
       api("/bookings", { authenticated: true, method: "POST" }),
-    ).rejects.toMatchObject({ status: 403 });
-    expect(readSession("luna-live")).toBeNull();
+    ).rejects.toMatchObject({
+      status: 403,
+      message:
+        "No tienes autorización para operar sobre los recursos de otra organización.",
+    });
 
-    saveSession(session);
     await expect(
       api("/payments", { authenticated: true, method: "POST" }),
     ).rejects.toMatchObject({
@@ -124,6 +120,7 @@ describe("API boundary", () => {
       message:
         "Las cuentas de administrador no pueden comprar, reservar ni pagar entradas.",
     });
+    clearSession();
   });
 
   it("normalizes RFC7807 and preserves retry hints", async () => {
@@ -187,7 +184,7 @@ describe("API boundary", () => {
   });
 
   it("does not erase a new login when an older request returns 401", async () => {
-    saveSession(session);
+    writeSession(session);
     let finish!: (response: Response) => void;
     vi.stubGlobal(
       "fetch",
@@ -198,7 +195,7 @@ describe("API boundary", () => {
       ),
     );
     const pending = api("/bookings", { authenticated: true });
-    saveSession({ ...session, token: "newer-token" });
+    writeSession({ ...session, token: "newer-token" });
     finish(Response.json({ status: 401 }, { status: 401 }));
     await expect(pending).rejects.toMatchObject({ status: 401 });
     expect(readSession()?.token).toBe("newer-token");

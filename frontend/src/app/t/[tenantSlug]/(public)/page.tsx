@@ -1,10 +1,10 @@
-import { CustomerRouteGuard } from "@/components/auth-gate";
-import { Catalog } from "@/features/events/catalog";
+import { redirect } from "next/navigation";
 
-export default function TenantHomePage() {
-  return (
-    <CustomerRouteGuard>
-      <Catalog />
-    </CustomerRouteGuard>
-  );
+export default async function LegacyTenantHomeRedirect({
+  params,
+}: {
+  params: Promise<{ tenantSlug: string }>;
+}) {
+  const { tenantSlug } = await params;
+  redirect(`/?tenant=${encodeURIComponent(tenantSlug)}`);
 }

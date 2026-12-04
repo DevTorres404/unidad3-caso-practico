@@ -39,30 +39,26 @@ function extractSubdomainSlug(hostHeader: string | null): string | null {
 }
 
 export function proxy(request: NextRequest) {
-  const { pathname } = request.nextUrl;
+  const { pathname, searchParams } = request.nextUrl;
 
   if (
     pathname.startsWith("/_next") ||
     pathname.startsWith("/api/") ||
     pathname.startsWith("/images/") ||
     pathname === "/favicon.ico" ||
-    pathname === "/icon.svg" ||
-    pathname === "/t" ||
-    pathname.startsWith("/t/") ||
-    pathname === "/platform" ||
-    pathname.startsWith("/platform/")
+    pathname === "/icon.svg"
   ) {
     return NextResponse.next();
   }
 
   const slug = extractSubdomainSlug(request.headers.get("host"));
-  if (!slug) {
-    return NextResponse.next();
+  if (slug && pathname === "/" && !searchParams.has("tenant")) {
+    const url = request.nextUrl.clone();
+    url.searchParams.set("tenant", slug);
+    return NextResponse.redirect(url);
   }
 
-  const url = request.nextUrl.clone();
-  url.pathname = `/t/${slug}${pathname === "/" ? "" : pathname}`;
-  return NextResponse.rewrite(url);
+  return NextResponse.next();
 }
 
 export const config = {

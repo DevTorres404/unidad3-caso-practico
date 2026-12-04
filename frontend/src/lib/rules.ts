@@ -88,7 +88,6 @@ export function formatCountdown(seconds: number) {
 export function safeReturnPath(
   path: string | null,
   role?: UserRole,
-  tenantSlug?: string | null,
 ) {
   const isCleanInternal =
     Boolean(path) &&
@@ -97,7 +96,8 @@ export function safeReturnPath(
     !/[\\\u0000-\u001f]/.test(path!) &&
     !path!.startsWith("/ingresar") &&
     !path!.startsWith("/registro") &&
-    !path!.startsWith("/platform/ingresar");
+    !path!.startsWith("/platform/ingresar") &&
+    !path!.startsWith("/t/");
 
   if (role === "SUPER_ADMIN") {
     if (
@@ -109,51 +109,31 @@ export function safeReturnPath(
     return "/platform";
   }
 
-  if (tenantSlug) {
-    const prefix = `/t/${tenantSlug}`;
-    const adminBase = `${prefix}/admin`;
-    const userDefault = `${prefix}/eventos`;
-    const authLogin = `${prefix}/ingresar`;
-    const authRegister = `${prefix}/registro`;
-
+  if (role === "ADMIN") {
     if (
-      !isCleanInternal ||
-      path!.startsWith(authLogin) ||
-      path!.startsWith(authRegister) ||
-      path!.startsWith("/platform")
+      isCleanInternal &&
+      (path === "/admin" || path!.startsWith("/admin/"))
     ) {
-      return role === "ADMIN" ? adminBase : userDefault;
-    }
-
-    if (role === "ADMIN") {
-      return path === adminBase || path!.startsWith(`${adminBase}/`)
-        ? path!
-        : adminBase;
-    }
-
-    if (
-      path === adminBase ||
-      path!.startsWith(`${adminBase}/`) ||
-      path === "/admin" ||
-      path!.startsWith("/admin/")
-    ) {
-      return userDefault;
-    }
-
-    if (path === prefix || path!.startsWith(`${prefix}/`)) {
       return path!;
     }
-    return userDefault;
+    return "/admin";
   }
 
-  if (!isCleanInternal) return role === "ADMIN" ? "/admin" : "/mis-reservas";
-  if (
-    role &&
-    role !== "ADMIN" &&
-    (path === "/admin" || path!.startsWith("/admin/"))
-  ) {
-    return "/mis-reservas";
+  if (role === "USER") {
+    const isCustomerPath =
+      isCleanInternal &&
+      (path === "/" ||
+        path!.startsWith("/?") ||
+        path === "/eventos" ||
+        path!.startsWith("/eventos/") ||
+        path === "/mis-reservas" ||
+        path!.startsWith("/mis-reservas?") ||
+        path === "/reservas" ||
+        path!.startsWith("/reservas/"));
+    return isCustomerPath ? path! : "/";
   }
+
+  if (!isCleanInternal) return "/";
   return path!;
 }
 

@@ -1,11 +1,5 @@
-import { Suspense } from "react";
-import { Loading } from "@/components/feedback";
-import { Register } from "@/features/auth/register";
+import { redirect } from "next/navigation";
 
-export default function TenantRegisterPage() {
-  return (
-    <Suspense fallback={<Loading />}>
-      <Register />
-    </Suspense>
-  );
+export default function LegacyTenantRegisterRedirect() {
+  redirect("/registro");
 }

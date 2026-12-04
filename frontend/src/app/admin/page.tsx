@@ -1,4 +1,1 @@
-import { redirect } from "next/navigation";
-export default function LegacyRedirect() {
-  redirect("/");
-}
+export { AdminOverview as default } from "@/features/admin/overview";

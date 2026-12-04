@@ -14,8 +14,6 @@ import {
 import type { Category, TicketEvent } from "@/lib/models";
 import { categories, dateTime, money } from "@/lib/rules";
 import { eventImage, localEventImage } from "@/lib/event-images";
-import { tenantPath } from "@/lib/tenant";
-import { useTenant } from "./tenant-provider";
 
 const icons = { CONCERT: Mic2, SPORTS: Trophy, SHOW: Drama };
 
@@ -70,12 +68,34 @@ export function EventArtwork({
   );
 }
 
+export function OrganizerBadge({
+  name,
+  color,
+}: {
+  name?: string | null;
+  color?: string | null;
+}) {
+  if (!name) return null;
+  return (
+    <span className="organizer-badge">
+      <span
+        className="tenant-dot"
+        style={color ? { backgroundColor: color } : undefined}
+        aria-hidden="true"
+      />
+      <span>{name}</span>
+    </span>
+  );
+}
+
 export function EventCard({ event }: { event: TicketEvent }) {
-  const { tenantSlug } = useTenant();
   const prices = event.sections?.map((section) => section.price_cents) ?? [];
-  const detailHref = tenantSlug
-    ? tenantPath(tenantSlug, `eventos/${event.id}`)
-    : `/eventos/${event.id}`;
+  const detailHref = `/eventos/${event.id}`;
+  const organizerName = event.tenant?.name ?? event.tenant_name;
+  const organizerColor =
+    event.tenant?.branding?.accent_color ??
+    event.tenant?.branding?.primary_color ??
+    null;
 
   return (
     <article className="event-card">
@@ -87,6 +107,7 @@ export function EventCard({ event }: { event: TicketEvent }) {
           title={event.title}
         />
         <div className="event-card-info">
+          <OrganizerBadge name={organizerName} color={organizerColor} />
           <p>
             <CalendarDays />
             {dateTime(event.starts_at)}

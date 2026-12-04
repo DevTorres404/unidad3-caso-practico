@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { Filter, RefreshCw, RotateCcw } from "lucide-react";
 import { listAdminBookings } from "@/lib/api";
-import { useResource } from "@/lib/hooks";
+import { useResource, useSession } from "@/lib/hooks";
 import type {
   AdminBookingSummary,
   BookingStatus,
@@ -12,8 +12,6 @@ import type {
   TicketEvent,
 } from "@/lib/models";
 import { dateTime, formatCurrencyCents, statusLabels } from "@/lib/rules";
-import { tenantPath } from "@/lib/tenant";
-import { useTenant } from "@/components/tenant-provider";
 import { Empty, ErrorPanel, Loading } from "@/components/feedback";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -25,7 +23,9 @@ interface SalesLoadState {
 }
 
 export function AdminSalesPage() {
-  const { tenantSlug, tenant } = useTenant();
+  const session = useSession();
+  const tenantSlug = session?.user.tenant_slug ?? null;
+  const tenantName = session?.user.tenant_name ?? tenantSlug;
   const [page, setPage] = useState(1);
   const [eventIdInput, setEventIdInput] = useState("");
   const [statusInput, setStatusInput] = useState<BookingStatus | "">("");
@@ -46,7 +46,7 @@ export function AdminSalesPage() {
   const [revision, setRevision] = useState(0);
 
   const eventsCatalog = useResource<Page<TicketEvent>>(
-    "/events?page=1&per_page=100",
+    session ? "/events?page=1&per_page=100" : null,
     false,
     0,
     { tenantSlug },
@@ -60,6 +60,7 @@ export function AdminSalesPage() {
   const [state, setState] = useState<SalesLoadState>({ key: "" });
 
   useEffect(() => {
+    if (!session) return;
     let cancelled = false;
     const fromIso = applied.from
       ? new Date(`${applied.from}T00:00:00-05:00`).toISOString()
@@ -89,7 +90,7 @@ export function AdminSalesPage() {
     return () => {
       cancelled = true;
     };
-  }, [page, applied, tenantSlug, loadKey]);
+  }, [session, page, applied, tenantSlug, loadKey]);
 
   const refresh = useCallback(() => setRevision((v) => v + 1), []);
   const visible = state.key === loadKey ? state : undefined;
@@ -121,10 +122,10 @@ export function AdminSalesPage() {
     <>
       <div className="section-heading">
         <div>
-          <h1>Ventas y reservas</h1>
+          <h1>Ventas y boletos</h1>
           <p className="muted">
             Historial de reservas y compras registradas en{" "}
-            {tenant?.name || tenantSlug}.
+            {tenantName || "tu organización"}.
           </p>
         </div>
         <Button type="button" variant="outline" onClick={refresh}>
@@ -228,9 +229,7 @@ export function AdminSalesPage() {
                 {data.data.map((booking) => {
                   const eventTitle =
                     eventNameById.get(booking.event_id) || booking.event_id;
-                  const eventHref = tenantSlug
-                    ? tenantPath(tenantSlug, `admin/eventos/${booking.event_id}`)
-                    : `/admin/eventos/${booking.event_id}`;
+                  const eventHref = `/admin/eventos/${booking.event_id}`;
                   return (
                     <tr key={booking.id}>
                       <td>

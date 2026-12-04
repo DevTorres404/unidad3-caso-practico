@@ -3,9 +3,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { RefreshCw, Ticket } from "lucide-react";
 import { listAdminEventTickets } from "@/lib/api";
+import { useSession } from "@/lib/hooks";
 import type { AdminEventTicketsResponse } from "@/lib/models";
 import { dateTime, statusLabels } from "@/lib/rules";
-import { useTenant } from "@/components/tenant-provider";
 import { Empty, ErrorPanel, Loading } from "@/components/feedback";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -17,7 +17,8 @@ interface LoadState {
 }
 
 export function EventSoldTicketsTab({ eventId }: { eventId: string }) {
-  const { tenantSlug } = useTenant();
+  const session = useSession();
+  const tenantSlug = session?.user.tenant_slug ?? null;
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState<"ISSUED" | "VOIDED" | "">("");
   const [revision, setRevision] = useState(0);
@@ -25,6 +26,7 @@ export function EventSoldTicketsTab({ eventId }: { eventId: string }) {
   const [state, setState] = useState<LoadState>({ key: "" });
 
   useEffect(() => {
+    if (!session) return;
     let cancelled = false;
     void listAdminEventTickets(
       eventId,
@@ -40,7 +42,7 @@ export function EventSoldTicketsTab({ eventId }: { eventId: string }) {
     return () => {
       cancelled = true;
     };
-  }, [eventId, page, status, tenantSlug, loadKey]);
+  }, [session, eventId, page, status, tenantSlug, loadKey]);
 
   const refresh = useCallback(() => setRevision((v) => v + 1), []);
   const visible = state.key === loadKey ? state : undefined;

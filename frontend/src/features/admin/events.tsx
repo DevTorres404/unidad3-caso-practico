@@ -7,17 +7,12 @@ import { useResource, useSession } from "@/lib/hooks";
 import { rememberManagedEvent, useManagedEvents } from "@/lib/admin";
 import type { Envelope, Page, TicketEvent } from "@/lib/models";
 import { categories, dateTime, statusLabels } from "@/lib/rules";
-import { tenantPath } from "@/lib/tenant";
-import { useTenant } from "@/components/tenant-provider";
 import { Empty, ErrorPanel, Loading } from "@/components/feedback";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 
 function EventRow({ event }: { event: TicketEvent }) {
-  const { tenantSlug } = useTenant();
-  const detailHref = tenantSlug
-    ? tenantPath(tenantSlug, `admin/eventos/${event.id}`)
-    : `/admin/eventos/${event.id}`;
+  const detailHref = `/admin/eventos/${event.id}`;
 
   return (
     <tr>
@@ -68,8 +63,13 @@ export function EventsTable({ events }: { events: TicketEvent[] }) {
   );
 }
 
-function SavedEvent({ id }: { id: string }) {
-  const { tenantSlug } = useTenant();
+function SavedEvent({
+  id,
+  tenantSlug,
+}: {
+  id: string;
+  tenantSlug: string | null;
+}) {
   const resource = useResource<Envelope<TicketEvent>>(`/events/${id}`, true, 0, {
     tenantSlug,
   });
@@ -87,35 +87,27 @@ function SavedEvent({ id }: { id: string }) {
 }
 
 export function AdminEvents() {
-  const { tenantSlug } = useTenant();
+  const session = useSession();
+  const tenantSlug = session?.user.tenant_slug ?? null;
   const [page, setPage] = useState(1);
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
   const [tab, setTab] = useState("published");
   const [eventId, setEventId] = useState("");
-  const session = useSession(tenantSlug);
   const router = useRouter();
   const ids = useManagedEvents(session?.user.id ?? "", tenantSlug);
   const resource = useResource<Page<TicketEvent>>(
-    `/events?page=${page}&q=${encodeURIComponent(search)}`,
+    session ? `/events?page=${page}&q=${encodeURIComponent(search)}` : null,
     false,
     0,
     { tenantSlug },
   );
 
-  const newEventHref = tenantSlug
-    ? tenantPath(tenantSlug, "admin/eventos/nuevo")
-    : "/admin/eventos/nuevo";
-
   function open(event: FormEvent) {
     event.preventDefault();
     if (!/^[0-9a-f-]{36}$/i.test(eventId)) return;
     rememberManagedEvent(session!.user.id, eventId, tenantSlug);
-    router.push(
-      tenantSlug
-        ? tenantPath(tenantSlug, `admin/eventos/${eventId}`)
-        : `/admin/eventos/${eventId}`,
-    );
+    router.push(`/admin/eventos/${eventId}`);
   }
 
   return (
@@ -127,7 +119,7 @@ export function AdminEvents() {
             Gestiona la información, las localidades y los boletos vendidos.
           </p>
         </div>
-        <Link className="button-link" href={newEventHref}>
+        <Link className="button-link" href="/admin/eventos/nuevo">
           <Plus size={16} />
           Crear evento
         </Link>
@@ -205,7 +197,9 @@ export function AdminEvents() {
           </p>
           <Card className="gap-0 py-0">
             {ids.length ? (
-              ids.map((id) => <SavedEvent key={id} id={id} />)
+              ids.map((id) => (
+                <SavedEvent key={id} id={id} tenantSlug={tenantSlug} />
+              ))
             ) : (
               <Empty title="Todavía no has guardado eventos" />
             )}

@@ -1,38 +1,32 @@
 "use client";
+import { useEffect } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { LogOut, UserRound, ShieldCheck, ArrowLeftRight } from "lucide-react";
-import { useSession } from "@/lib/hooks";
-import { saveSession } from "@/lib/session";
-import { tenantPath } from "@/lib/tenant";
-import { useTenant } from "./tenant-provider";
-import { TenantSwitcher } from "./tenant-switcher";
+import { usePathname, useRouter } from "next/navigation";
+import { LogOut, UserRound } from "lucide-react";
+import { useHydrated, useSession } from "@/lib/hooks";
+import { clearSession } from "@/lib/session";
 import { Button } from "./ui/button";
 import { BrandLogo } from "./brand-logo";
 
 export function PublicShell({ children }: { children: React.ReactNode }) {
-  const { tenantSlug, tenant } = useTenant();
-  const session = useSession(tenantSlug);
+  const ready = useHydrated();
+  const session = useSession();
   const pathname = usePathname();
+  const router = useRouter();
 
-  const homeHref = tenantSlug ? tenantPath(tenantSlug) : "/";
-  const eventsHref = tenantSlug ? tenantPath(tenantSlug, "eventos") : "/eventos";
-  const bookingsHref = tenantSlug
-    ? tenantPath(tenantSlug, "reservas")
-    : "/mis-reservas";
-  const adminHref = tenantSlug ? tenantPath(tenantSlug, "admin") : "/admin";
-  const loginHref = tenantSlug
-    ? tenantPath(tenantSlug, "ingresar")
-    : "/ingresar";
-  const registerHref = tenantSlug
-    ? tenantPath(tenantSlug, "registro")
-    : "/registro";
+  const isAuthPage = pathname === "/ingresar" || pathname === "/registro";
 
-  const isAuthPage =
-    pathname === "/ingresar" ||
-    pathname === "/registro" ||
-    (Boolean(tenantSlug) &&
-      (pathname === loginHref || pathname === registerHref));
+  const isAdmin = ready && session?.user.role === "ADMIN";
+  const isSuperAdmin = ready && session?.user.role === "SUPER_ADMIN";
+
+  useEffect(() => {
+    if (isAuthPage || !ready) return;
+    if (isAdmin) {
+      router.replace("/admin");
+    } else if (isSuperAdmin) {
+      router.replace("/platform");
+    }
+  }, [isAuthPage, ready, isAdmin, isSuperAdmin, router]);
 
   if (isAuthPage) {
     return (
@@ -45,17 +39,17 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
     );
   }
 
-  const isAdmin = session?.user.role === "ADMIN";
+  if (isAdmin || isSuperAdmin) {
+    return null;
+  }
+
+  const isCustomer = ready && session?.user.role === "USER";
   const isCatalogActive =
-    pathname === homeHref ||
-    pathname === eventsHref ||
-    pathname.startsWith(`${eventsHref}/`) ||
-    pathname.startsWith("/eventos");
+    pathname === "/" ||
+    pathname === "/eventos" ||
+    pathname.startsWith("/eventos/");
   const isBookingsActive =
-    pathname === bookingsHref ||
-    pathname.startsWith(`${bookingsHref}/`) ||
-    pathname === "/mis-reservas" ||
-    pathname.startsWith("/reservas");
+    pathname === "/mis-reservas" || pathname.startsWith("/reservas");
 
   return (
     <div className="public-site">
@@ -64,47 +58,30 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
       </a>
       <header className="site-header">
         <div className="container header-inner">
-          <Link className="brand" href={homeHref} aria-label="Butaca, inicio">
+          <Link className="brand" href="/" aria-label="Butaca, inicio">
             <BrandLogo size={32} />
             <span>
               butaca<span className="brand-dot">.</span>
             </span>
           </Link>
-          {tenantSlug && (
-            <div className="tenant-header-meta">
-              <TenantSwitcher />
-            </div>
-          )}
           <nav aria-label="Navegación principal">
-            {!isAdmin && (
-              <>
-                <Link
-                  href={homeHref}
-                  aria-current={isCatalogActive ? "page" : undefined}
-                >
-                  Eventos
-                </Link>
-                <Link
-                  href={bookingsHref}
-                  aria-current={isBookingsActive ? "page" : undefined}
-                >
-                  Mis reservas
-                </Link>
-              </>
-            )}
-            {isAdmin && (
-              <Link href={adminHref}>
-                <ShieldCheck size={16} />
-                Panel de administración
+            <Link
+              href="/"
+              aria-current={isCatalogActive ? "page" : undefined}
+            >
+              Eventos
+            </Link>
+            {isCustomer && (
+              <Link
+                href="/mis-reservas"
+                aria-current={isBookingsActive ? "page" : undefined}
+              >
+                Mis reservas
               </Link>
             )}
-            <Link href="/" className="tenant-all-link">
-              <ArrowLeftRight size={14} />
-              Organizaciones
-            </Link>
           </nav>
           <div className="header-account">
-            {session ? (
+            {ready && session ? (
               <>
                 <span className="account-name">
                   <UserRound size={16} />
@@ -114,18 +91,21 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
                   variant="ghost"
                   size="icon"
                   aria-label="Cerrar sesión"
-                  onClick={() => saveSession(null, tenantSlug)}
+                  onClick={() => {
+                    clearSession();
+                    router.replace("/ingresar");
+                  }}
                 >
                   <LogOut />
                 </Button>
               </>
             ) : (
               <>
-                <Link className="account-name" href={registerHref}>
+                <Link className="account-name" href="/registro">
                   Crear cuenta
                 </Link>
-                <Link className="button-link" href={loginHref}>
-                  Iniciar sesión
+                <Link className="button-link" href="/ingresar">
+                  Ingresar
                 </Link>
               </>
             )}
@@ -135,17 +115,13 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
       <div id="contenido">{children}</div>
       <footer className="site-footer">
         <div className="container">
-          <Link className="brand" href={homeHref}>
+          <Link className="brand" href="/">
             <BrandLogo size={26} />
             <span>
               butaca<span className="brand-dot">.</span>
             </span>
           </Link>
-          <p>
-            {tenant?.name
-              ? `${tenant.name}${tenant.branding?.tagline ? ` · ${tenant.branding.tagline}` : ""}`
-              : "Encuentra tu evento. Elige tu lugar. Vive el momento."}
-          </p>
+          <p>Encuentra tu evento. Elige tu lugar. Vive el momento.</p>
           <span>Compra segura · Precios en USD · Hora de Ecuador</span>
         </div>
       </footer>

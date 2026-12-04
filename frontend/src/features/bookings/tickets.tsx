@@ -6,37 +6,42 @@ import { Printer, ArrowLeft, CheckCircle2 } from "lucide-react";
 import { useResource } from "@/lib/hooks";
 import type { Booking, Envelope, Ticket, TicketEvent } from "@/lib/models";
 import { dateTime } from "@/lib/rules";
-import { tenantPath } from "@/lib/tenant";
-import { useTenant } from "@/components/tenant-provider";
+import { OrganizerBadge } from "@/components/event-card";
 import { Empty, ErrorPanel, Loading } from "@/components/feedback";
 import { Button } from "@/components/ui/button";
 
 export function Tickets() {
   const { id } = useParams<{ id: string }>();
-  const { tenantSlug } = useTenant();
-  const booking = useResource<Envelope<Booking>>(`/bookings/${id}`, true, 0, {
-    tenantSlug,
-  });
+  const booking = useResource<Envelope<Booking>>(`/bookings/${id}`, true);
   const item = booking.data?.data;
+  const bookingTenantSlug = item?.tenant?.slug ?? item?.tenant_slug ?? null;
+
   const tickets = useResource<{ booking_id: string; tickets: Ticket[] }>(
     item?.status === "CONFIRMED" ? `/bookings/${id}/tickets` : null,
     true,
     0,
-    { tenantSlug },
+    { tenantSlug: bookingTenantSlug },
   );
   const event = useResource<Envelope<TicketEvent>>(
     item ? `/events/${item.event_id}` : null,
     false,
     0,
-    { tenantSlug },
+    { tenantSlug: bookingTenantSlug },
   );
 
-  const bookingsHref = tenantSlug
-    ? tenantPath(tenantSlug, "reservas")
-    : "/mis-reservas";
-  const bookingDetailHref = tenantSlug
-    ? tenantPath(tenantSlug, `reservas/${id}`)
-    : `/reservas/${id}`;
+  const bookingsHref = "/mis-reservas";
+  const bookingDetailHref = `/reservas/${id}`;
+  const organizerName =
+    event.data?.data.tenant?.name ??
+    event.data?.data.tenant_name ??
+    item?.tenant?.name ??
+    item?.tenant_name;
+  const organizerColor =
+    event.data?.data.tenant?.branding?.accent_color ??
+    event.data?.data.tenant?.branding?.primary_color ??
+    item?.tenant?.branding?.accent_color ??
+    item?.tenant?.branding?.primary_color ??
+    null;
 
   if (booking.loading) return <Loading />;
   return (
@@ -52,7 +57,12 @@ export function Tickets() {
             TODO LISTO
           </span>
           <h1>Tus entradas</h1>
-          <p className="muted">{event.data?.data.title}</p>
+          <p className="muted">
+            {event.data?.data.title || item?.event_title}
+          </p>
+          <div style={{ marginTop: 8 }}>
+            <OrganizerBadge name={organizerName} color={organizerColor} />
+          </div>
         </div>
         {item?.status === "CONFIRMED" && (
           <Button variant="outline" onClick={() => window.print()}>

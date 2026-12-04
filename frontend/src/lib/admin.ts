@@ -1,13 +1,12 @@
 "use client";
 import { useSyncExternalStore } from "react";
-import { getActiveTenantSlug } from "./tenant";
 
 const listeners = new Set<() => void>();
 const memory = new Map<string, string>();
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function storageKey(userId: string, tenantSlug?: string | null) {
-  const slug = tenantSlug ?? getActiveTenantSlug() ?? "default";
+  const slug = tenantSlug || "global";
   return `butaca.managed:${slug}:${userId}`;
 }
 

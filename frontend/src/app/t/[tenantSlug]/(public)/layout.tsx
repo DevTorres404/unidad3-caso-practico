@@ -1,10 +1,9 @@
 import type { ReactNode } from "react";
-import { PublicShell } from "@/components/public-shell";
 
-export default function TenantPublicLayout({
+export default function LegacyTenantPublicLayout({
   children,
 }: {
   children: ReactNode;
 }) {
-  return <PublicShell>{children}</PublicShell>;
+  return children;
 }

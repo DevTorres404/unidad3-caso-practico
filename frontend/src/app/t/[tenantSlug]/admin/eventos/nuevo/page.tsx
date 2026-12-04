@@ -1,1 +1,5 @@
-export { EventEditor as default } from "@/features/admin/event-editor";
+import { redirect } from "next/navigation";
+
+export default function LegacyTenantAdminNewEventRedirect() {
+  redirect("/admin/eventos/nuevo");
+}

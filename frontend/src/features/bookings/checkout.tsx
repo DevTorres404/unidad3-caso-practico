@@ -7,8 +7,7 @@ import type { Booking, Envelope, TicketEvent } from "@/lib/models";
 import { api } from "@/lib/api";
 import { useResource } from "@/lib/hooks";
 import { money, secondsRemaining, statusLabels } from "@/lib/rules";
-import { tenantPath } from "@/lib/tenant";
-import { useTenant } from "@/components/tenant-provider";
+import { OrganizerBadge } from "@/components/event-card";
 import { Countdown, useNow } from "@/components/countdown";
 import { ErrorPanel, Loading } from "@/components/feedback";
 import { Button } from "@/components/ui/button";
@@ -20,7 +19,6 @@ export function Checkout() {
 }
 
 function CheckoutContent({ id }: { id: string }) {
-  const { tenantSlug } = useTenant();
   const now = useNow();
   const router = useRouter();
   const [pollUntil, setPollUntil] = useState(0);
@@ -28,14 +26,14 @@ function CheckoutContent({ id }: { id: string }) {
     `/bookings/${id}`,
     true,
     now < pollUntil ? 2000 : 0,
-    { tenantSlug },
   );
   const booking = resource.data?.data;
+  const bookingTenantSlug = booking?.tenant?.slug ?? booking?.tenant_slug ?? null;
   const event = useResource<Envelope<TicketEvent>>(
     booking ? `/events/${booking.event_id}` : null,
     false,
     0,
-    { tenantSlug },
+    { tenantSlug: bookingTenantSlug },
   );
   const [cancelPrompt, setCancelPrompt] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -43,13 +41,9 @@ function CheckoutContent({ id }: { id: string }) {
   const inFlight = useRef(false);
   const redirected = useRef(false);
 
-  const catalogHref = tenantSlug ? tenantPath(tenantSlug) : "/";
-  const bookingsHref = tenantSlug
-    ? tenantPath(tenantSlug, "reservas")
-    : "/mis-reservas";
-  const ticketsHref = tenantSlug
-    ? tenantPath(tenantSlug, `reservas/${id}/entradas`)
-    : `/reservas/${id}/entradas`;
+  const catalogHref = "/";
+  const bookingsHref = "/mis-reservas";
+  const ticketsHref = `/reservas/${id}/entradas`;
 
   useEffect(() => {
     if (
@@ -60,12 +54,9 @@ function CheckoutContent({ id }: { id: string }) {
       !redirected.current
     ) {
       redirected.current = true;
-      const target = tenantSlug
-        ? tenantPath(tenantSlug, `eventos/${booking.event_id}?reserva=expirada`)
-        : `/eventos/${booking.event_id}?reserva=expirada`;
-      router.replace(target);
+      router.replace(`/eventos/${booking.event_id}?reserva=expirada`);
     }
-  }, [booking, now, router, tenantSlug]);
+  }, [booking, now, router]);
 
   async function cancel() {
     if (inFlight.current) return;
@@ -76,7 +67,7 @@ function CheckoutContent({ id }: { id: string }) {
       await api(`/bookings/${id}/cancel`, {
         method: "POST",
         authenticated: true,
-        tenantSlug,
+        tenantSlug: bookingTenantSlug,
       });
       setCancelPrompt(false);
       resource.refresh();
@@ -97,6 +88,18 @@ function CheckoutContent({ id }: { id: string }) {
       </main>
     );
 
+  const organizerName =
+    event.data?.data.tenant?.name ??
+    event.data?.data.tenant_name ??
+    booking.tenant?.name ??
+    booking.tenant_name;
+  const organizerColor =
+    event.data?.data.tenant?.branding?.accent_color ??
+    event.data?.data.tenant?.branding?.primary_color ??
+    booking.tenant?.branding?.accent_color ??
+    booking.tenant?.branding?.primary_color ??
+    null;
+
   return (
     <main className="container page-section">
       <Link className="back-link" href={bookingsHref}>
@@ -106,10 +109,13 @@ function CheckoutContent({ id }: { id: string }) {
       <div className="checkout-heading">
         <div>
           <span className="eyebrow">TU PRÓXIMA EXPERIENCIA</span>
-          <h1>{event.data?.data.title || "Tu reserva"}</h1>
-          <span className={`status status-${booking.status.toLowerCase()}`}>
-            {statusLabels[booking.status]}
-          </span>
+          <h1>{event.data?.data.title || booking.event_title || "Tu reserva"}</h1>
+          <div className="inline-actions" style={{ marginTop: 10 }}>
+            <span className={`status status-${booking.status.toLowerCase()}`}>
+              {statusLabels[booking.status]}
+            </span>
+            <OrganizerBadge name={organizerName} color={organizerColor} />
+          </div>
         </div>
         {booking.status === "PENDING" && (
           <Countdown expiresAt={booking.expires_at} />

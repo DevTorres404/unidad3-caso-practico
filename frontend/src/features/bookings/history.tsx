@@ -4,36 +4,34 @@ import { ArrowUpRight, Ticket } from "lucide-react";
 import { useResource, useSession } from "@/lib/hooks";
 import type { Booking, Envelope, TicketEvent } from "@/lib/models";
 import { dateTime, money, statusLabels } from "@/lib/rules";
-import { tenantPath } from "@/lib/tenant";
-import { useTenant } from "@/components/tenant-provider";
+import { OrganizerBadge } from "@/components/event-card";
 import { Empty, ErrorPanel, Loading } from "@/components/feedback";
 
 function BookingName({
   eventId,
   tenantSlug,
+  fallbackTitle,
 }: {
   eventId: string;
   tenantSlug: string | null;
+  fallbackTitle?: string;
 }) {
   const event = useResource<Envelope<TicketEvent>>(
-    `/events/${eventId}`,
+    fallbackTitle ? null : `/events/${eventId}`,
     false,
     0,
     { tenantSlug },
   );
-  return <>{event.data?.data.title || "Evento reservado"}</>;
+  return <>{fallbackTitle || event.data?.data.title || "Evento reservado"}</>;
 }
 
 export function BookingHistory() {
-  const { tenantSlug } = useTenant();
-  const session = useSession(tenantSlug);
+  const session = useSession();
   const resource = useResource<Envelope<Booking[]>>(
     session ? `/users/${session.user.id}/bookings` : null,
     true,
-    0,
-    { tenantSlug },
   );
-  const catalogHref = tenantSlug ? tenantPath(tenantSlug) : "/";
+  const catalogHref = "/";
 
   return (
     <main className="container page-section">
@@ -60,12 +58,16 @@ export function BookingHistory() {
       )}
       <div className="booking-list">
         {resource.data?.data.map((booking) => {
-          const bookingHref = tenantSlug
-            ? tenantPath(tenantSlug, `reservas/${booking.id}`)
-            : `/reservas/${booking.id}`;
-          const ticketsHref = tenantSlug
-            ? tenantPath(tenantSlug, `reservas/${booking.id}/entradas`)
-            : `/reservas/${booking.id}/entradas`;
+          const bookingHref = `/reservas/${booking.id}`;
+          const ticketsHref = `/reservas/${booking.id}/entradas`;
+          const bookingTenantSlug =
+            booking.tenant?.slug ?? booking.tenant_slug ?? null;
+          const organizerName = booking.tenant?.name ?? booking.tenant_name;
+          const organizerColor =
+            booking.tenant?.branding?.accent_color ??
+            booking.tenant?.branding?.primary_color ??
+            null;
+          const isTenantSuspended = booking.tenant?.status === "SUSPENDED";
 
           return (
             <article className="booking-list-item" key={booking.id}>
@@ -73,20 +75,27 @@ export function BookingHistory() {
                 <Ticket size={27} />
               </div>
               <div>
-                <span
-                  className={`status status-${booking.status.toLowerCase()}`}
-                >
-                  {statusLabels[booking.status]}
-                </span>
+                <div className="booking-list-meta">
+                  <span
+                    className={`status status-${booking.status.toLowerCase()}`}
+                  >
+                    {statusLabels[booking.status]}
+                  </span>
+                  <OrganizerBadge name={organizerName} color={organizerColor} />
+                </div>
                 <h2>
                   <BookingName
                     eventId={booking.event_id}
-                    tenantSlug={tenantSlug}
+                    tenantSlug={bookingTenantSlug}
+                    fallbackTitle={booking.event_title ?? booking.event?.title}
                   />
                 </h2>
                 <p className="muted small">
                   {booking.items.length} asientos · Reservado el{" "}
                   {dateTime(booking.created_at)}
+                  {isTenantSuspended
+                    ? " · Organizador suspendido temporalmente"
+                    : ""}
                 </p>
               </div>
               <strong>{money(booking.total_amount_cents)}</strong>

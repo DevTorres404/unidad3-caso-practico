@@ -3,21 +3,20 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  ArrowLeftRight,
   Globe,
   LayoutDashboard,
   LogOut,
   ShieldCheck,
 } from "lucide-react";
-import { usePlatformSession } from "@/lib/hooks";
-import { savePlatformSession } from "@/lib/session";
+import { useSession } from "@/lib/hooks";
+import { clearSession } from "@/lib/session";
 import { BrandLogo } from "@/components/brand-logo";
 import { Button } from "@/components/ui/button";
 
 export function PlatformShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const session = usePlatformSession();
+  const session = useSession();
 
   return (
     <div className="admin-app">
@@ -52,11 +51,7 @@ export function PlatformShell({ children }: { children: React.ReactNode }) {
               href="/platform"
             >
               <LayoutDashboard size={17} />
-              Resumen y tenants
-            </Link>
-            <Link href="/">
-              <ArrowLeftRight size={17} />
-              Selector público
+              Monitoreo global
             </Link>
           </nav>
         </div>
@@ -73,7 +68,7 @@ export function PlatformShell({ children }: { children: React.ReactNode }) {
             Consola de plataforma <span aria-hidden>/</span>{" "}
             {pathname.startsWith("/platform/tenants/")
               ? "Detalle de organización"
-              : "Panorama general"}
+              : "Monitoreo global"}
           </span>
           <div className="admin-user">
             <span className="avatar">SA</span>
@@ -83,8 +78,8 @@ export function PlatformShell({ children }: { children: React.ReactNode }) {
               size="icon"
               aria-label="Cerrar sesión de plataforma"
               onClick={() => {
-                savePlatformSession(null);
-                router.replace("/platform/ingresar");
+                clearSession();
+                router.replace("/ingresar");
               }}
             >
               <LogOut size={16} />

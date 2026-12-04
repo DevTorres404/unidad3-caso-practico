@@ -774,3 +774,63 @@ label {
     display: none;
   }
 }
+
+/* Unified marketplace organizer badges and filter chips */
+.organizer-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px;
+  margin-bottom: 10px;
+  border: 1px solid #e3e9f4;
+  border-radius: 999px;
+  background: #f8faff;
+  color: #3f4d66;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.event-detail-hero .organizer-badge {
+  margin-bottom: 0;
+  background: #fff;
+}
+.booking-list-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.booking-list-meta .organizer-badge {
+  margin-bottom: 0;
+}
+.organizer-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 24px;
+}
+.organizer-filter-bar button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: #fff;
+  color: #5b6980;
+  font-size: 0.78rem;
+  font-weight: 500;
+  transition: border-color 0.15s, background-color 0.15s, color 0.15s;
+}
+.organizer-filter-bar button:hover {
+  border-color: #b7cdff;
+  color: var(--primary);
+}
+.organizer-filter-bar button.selected {
+  background: #edf3ff;
+  color: #0a56ea;
+  border-color: #b7cdff;
+  font-weight: 600;
+}

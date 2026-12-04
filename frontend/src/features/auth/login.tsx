@@ -1,5 +1,5 @@
 "use client";
-import { useState, useRef, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -10,18 +10,55 @@ import {
   Mail,
   LoaderCircle,
 } from "lucide-react";
-import { api, ApiError } from "@/lib/api";
-import type { User } from "@/lib/models";
-import { saveSession } from "@/lib/session";
+import { ApiError, login } from "@/lib/api";
+import { useHydrated, useSession } from "@/lib/hooks";
+import { writeSession } from "@/lib/session";
 import { safeReturnPath } from "@/lib/rules";
-import { demoAccountsForTenant, tenantPath } from "@/lib/tenant";
-import { useTenant } from "@/components/tenant-provider";
 import { Button } from "@/components/ui/button";
-import { ErrorPanel } from "@/components/feedback";
+import { ErrorPanel, Loading } from "@/components/feedback";
 import { AuthFrame } from "./auth-frame";
 
+const DEMO_ACCOUNTS = [
+  {
+    group: "Comprador",
+    accounts: [
+      {
+        label: "Comprador",
+        email: "user1@luna-live.test",
+        password: "password",
+      },
+    ],
+  },
+  {
+    group: "Organizadores",
+    accounts: [
+      {
+        label: "Organizador Luna Live",
+        email: "admin@luna-live.test",
+        password: "password",
+      },
+      {
+        label: "Organizador Arena Pro",
+        email: "admin@arena-pro.test",
+        password: "password",
+      },
+    ],
+  },
+  {
+    group: "Plataforma",
+    accounts: [
+      {
+        label: "Super Admin",
+        email: "superadmin@platform.local",
+        password: "password",
+      },
+    ],
+  },
+] as const;
+
 export function Login() {
-  const { tenantSlug, tenant } = useTenant();
+  const ready = useHydrated();
+  const session = useSession();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -32,14 +69,18 @@ export function Login() {
   const params = useSearchParams();
   const nextParam = params.get("next");
 
-  const registerBase = tenantSlug
-    ? tenantPath(tenantSlug, "registro")
-    : "/registro";
-  const registerHref = nextParam
-    ? `${registerBase}?next=${encodeURIComponent(nextParam)}`
-    : registerBase;
+  useEffect(() => {
+    if (!ready || !session) return;
+    router.replace(safeReturnPath(nextParam, session.user.role));
+  }, [ready, session, nextParam, router]);
 
-  const demoAccounts = tenantSlug ? demoAccountsForTenant(tenantSlug) : [];
+  if (ready && session) {
+    return <Loading text="Redirigiendo a tu espacio…" />;
+  }
+
+  const registerHref = nextParam
+    ? `/registro?next=${encodeURIComponent(nextParam)}`
+    : "/registro";
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -48,25 +89,19 @@ export function Login() {
     setBusy(true);
     setError(undefined);
     try {
-      const result = await api<{
-        token: string;
-        user: User;
-        expires_in: number;
-      }>("/auth/login", {
-        method: "POST",
-        tenantSlug,
-        body: { email, password },
+      const result = await login(email, password);
+      writeSession({
+        token: result.token,
+        user: result.user,
+        expiresAt: Date.now() + result.expires_in * 1000,
       });
-      const targetSlug = result.user.tenant_slug ?? tenantSlug;
-      saveSession(
-        {
-          token: result.token,
-          user: result.user,
-          expiresAt: Date.now() + result.expires_in * 1000,
-        },
-        targetSlug,
-      );
-      router.replace(safeReturnPath(nextParam, result.user.role, targetSlug));
+      if (result.user.role === "ADMIN") {
+        router.replace("/admin");
+      } else if (result.user.role === "SUPER_ADMIN") {
+        router.replace("/platform");
+      } else {
+        router.replace(safeReturnPath(nextParam, "USER"));
+      }
     } catch (error) {
       setError(
         error instanceof ApiError && error.status === 401
@@ -89,11 +124,7 @@ export function Login() {
           volver a verte.
         </>
       }
-      intro={
-        tenant?.name
-          ? `Inicia sesión en ${tenant.name} para continuar.`
-          : "Inicia sesión y sigue donde empieza tu próximo gran momento."
-      }
+      intro="Inicia sesión con tu cuenta para acceder a la cartelera, tu panel de organizador o la consola global."
     >
       <form onSubmit={submit} className="auth-login-form" aria-busy={busy}>
         <div className="auth-field">
@@ -161,14 +192,13 @@ export function Login() {
         </Button>
       </form>
 
-      {demoAccounts.length > 0 && (
-        <div className="demo-credentials-box">
-          <p className="small muted">
-            Cuentas de demostración para <strong>{tenant?.name || tenantSlug}</strong>{" "}
-            (contraseña: <code>password</code>):
-          </p>
-          <div className="demo-credentials-list">
-            {demoAccounts.map((account) => (
+      <div className="demo-credentials-box">
+        <p className="small muted">
+          Cuentas de demostración (contraseña: <code>password</code>):
+        </p>
+        <div className="demo-credentials-list">
+          {DEMO_ACCOUNTS.flatMap((group) =>
+            group.accounts.map((account) => (
               <button
                 key={account.email}
                 type="button"
@@ -182,10 +212,10 @@ export function Login() {
                 <span>{account.label}</span>
                 <code>{account.email}</code>
               </button>
-            ))}
-          </div>
+            )),
+          )}
         </div>
-      )}
+      </div>
 
       <div className="auth-divider">
         <span />

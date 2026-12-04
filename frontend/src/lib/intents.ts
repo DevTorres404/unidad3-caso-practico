@@ -29,19 +29,22 @@ export const intentStorage = {
 };
 
 export function bookingIntentKey(
-  tenantSlug: string,
+  tenantSlug: string | null | undefined,
   userId: string,
   eventId: string,
 ): string {
-  return `butaca.booking:${tenantSlug}:${userId}:${eventId}`;
+  return `butaca.booking:${tenantSlug || "global"}:${userId}:${eventId}`;
 }
 
-export function paymentIntentKey(tenantSlug: string, bookingId: string): string {
-  return `butaca.payment:${tenantSlug}:${bookingId}`;
+export function paymentIntentKey(
+  tenantSlug: string | null | undefined,
+  bookingId: string,
+): string {
+  return `butaca.payment:${tenantSlug || "global"}:${bookingId}`;
 }
 
 export function bookingIntent(
-  tenantSlug: string,
+  tenantSlug: string | null | undefined,
   userId: string,
   eventId: string,
   seatIds: string[],

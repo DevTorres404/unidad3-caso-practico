@@ -17,7 +17,6 @@ import {
   bookingIntentKey,
   intentStorage,
 } from "@/lib/intents";
-import { tenantPath } from "@/lib/tenant";
 import type {
   Availability,
   Booking,
@@ -34,8 +33,7 @@ import {
   reconcileSelection,
   selectionTotal,
 } from "@/lib/rules";
-import { useTenant } from "@/components/tenant-provider";
-import { EventArtwork } from "@/components/event-card";
+import { EventArtwork, OrganizerBadge } from "@/components/event-card";
 import { Empty, ErrorPanel, Loading } from "@/components/feedback";
 import { SeatMap } from "@/components/seat-map";
 import { Button } from "@/components/ui/button";
@@ -46,21 +44,16 @@ export function EventDetail() {
 }
 
 function Detail({ id }: { id: string }) {
-  const { tenantSlug } = useTenant();
-  const event = useResource<Envelope<TicketEvent>>(`/events/${id}`, false, 0, {
-    tenantSlug,
-  });
+  const event = useResource<Envelope<TicketEvent>>(`/events/${id}`, false);
   const inventory = useResource<Envelope<Seat[]>>(
     `/events/${id}/seats`,
     false,
     15000,
-    { tenantSlug },
   );
   const summary = useResource<Envelope<Availability>>(
     `/events/${id}/availability/summary`,
     false,
     15000,
-    { tenantSlug },
   );
   const [selection, setSelection] = useState<{
     inventory?: Seat[];
@@ -70,7 +63,7 @@ function Detail({ id }: { id: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
   const inFlight = useRef(false);
-  const session = useSession(tenantSlug);
+  const session = useSession();
   const router = useRouter();
   const search = useSearchParams();
   const seats = inventory.data?.data;
@@ -88,15 +81,17 @@ function Detail({ id }: { id: string }) {
   const sectionSeats =
     seats?.filter((seat) => seat.section_id === currentSection) ?? [];
 
-  const catalogHref = tenantSlug ? tenantPath(tenantSlug) : "/";
-  const detailHref = tenantSlug
-    ? tenantPath(tenantSlug, `eventos/${id}`)
-    : `/eventos/${id}`;
-  const loginHref = tenantSlug
-    ? tenantPath(tenantSlug, `ingresar?next=${encodeURIComponent(detailHref)}`)
-    : `/ingresar?next=${encodeURIComponent(detailHref)}`;
+  const catalogHref = "/";
+  const detailHref = `/eventos/${id}`;
+  const loginHref = `/ingresar?next=${encodeURIComponent(detailHref)}`;
   const isPrivilegedRole =
     session?.user.role === "ADMIN" || session?.user.role === "SUPER_ADMIN";
+
+  const organizerName = item?.tenant?.name ?? item?.tenant_name;
+  const organizerColor =
+    item?.tenant?.branding?.accent_color ??
+    item?.tenant?.branding?.primary_color ??
+    null;
 
   function toggle(seat: Seat) {
     if (!eligible(seat) || isPrivilegedRole) return;
@@ -115,7 +110,7 @@ function Detail({ id }: { id: string }) {
   async function reserve() {
     if (inFlight.current || !session || !validSelection.length || isPrivilegedRole)
       return;
-    const scopeTenant = session.user.tenant_slug ?? tenantSlug ?? "default";
+    const scopeTenant = item?.tenant?.slug ?? item?.tenant_slug ?? null;
     inFlight.current = true;
     setBusy(true);
     setError(undefined);
@@ -130,17 +125,13 @@ function Detail({ id }: { id: string }) {
         method: "POST",
         body: intent.payload,
         authenticated: true,
-        tenantSlug,
+        tenantSlug: scopeTenant,
         idempotencyKey: intent.key,
       });
       intentStorage.removeItem(
         bookingIntentKey(scopeTenant, session.user.id, id),
       );
-      router.push(
-        tenantSlug
-          ? tenantPath(tenantSlug, `reservas/${result.data.id}`)
-          : `/reservas/${result.data.id}`,
-      );
+      router.push(`/reservas/${result.data.id}`);
     } catch (error) {
       setError(error);
       if (error instanceof ApiError && error.status === 409)
@@ -169,7 +160,10 @@ function Detail({ id }: { id: string }) {
           </Link>
           <div className="event-hero-grid">
             <div>
-              <span className="category-tag">{categories[item.category]}</span>
+              <div className="inline-actions" style={{ marginBottom: 12 }}>
+                <span className="category-tag">{categories[item.category]}</span>
+                <OrganizerBadge name={organizerName} color={organizerColor} />
+              </div>
               <h1>{item.title}</h1>
               <p>
                 <CalendarDays size={18} />

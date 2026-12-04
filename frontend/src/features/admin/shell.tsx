@@ -5,40 +5,30 @@ import {
   CalendarDays,
   LayoutDashboard,
   ReceiptText,
-  ArrowLeftRight,
   Ticket,
   LogOut,
 } from "lucide-react";
 import { useSession } from "@/lib/hooks";
-import { saveSession } from "@/lib/session";
-import { tenantPath } from "@/lib/tenant";
-import { useTenant } from "@/components/tenant-provider";
-import { TenantSwitcher } from "@/components/tenant-switcher";
+import { clearSession } from "@/lib/session";
 import { Button } from "@/components/ui/button";
 import { BrandLogo } from "@/components/brand-logo";
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { tenantSlug, tenant } = useTenant();
-  const session = useSession(tenantSlug);
+  const session = useSession();
 
-  const adminHome = tenantSlug ? tenantPath(tenantSlug, "admin") : "/admin";
-  const adminEvents = tenantSlug
-    ? tenantPath(tenantSlug, "admin/eventos")
-    : "/admin/eventos";
-  const adminSales = tenantSlug
-    ? tenantPath(tenantSlug, "admin/ventas")
-    : "/admin/ventas";
-  const loginHref = tenantSlug
-    ? tenantPath(tenantSlug, "ingresar")
-    : "/ingresar";
+  const organizerName =
+    session?.user.tenant_name ||
+    session?.user.tenant_slug ||
+    "Organización";
+  const organizerSlug = session?.user.tenant_slug || "admin";
 
   const currentSection = pathname.includes("/ventas")
-    ? "Ventas"
+    ? "Ventas y boletos"
     : pathname.includes("/eventos")
       ? "Eventos"
-      : "Vista general";
+      : "Resumen";
 
   return (
     <div className="admin-app">
@@ -46,7 +36,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         Saltar al contenido
       </a>
       <aside className="admin-sidebar">
-        <Link className="brand" href={adminHome}>
+        <Link className="brand" href="/admin">
           <BrandLogo size={28} />
           <span>
             butaca<span className="brand-dot">.</span>
@@ -57,47 +47,38 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             <Ticket size={17} />
           </span>
           <div>
-            {tenant?.name || tenantSlug || "Butaca Eventos"}
-            <small>Organizador · {tenantSlug || "admin"}</small>
+            {organizerName}
+            <small>Organizador · {organizerSlug}</small>
           </div>
         </div>
-        {tenantSlug && (
-          <div className="sidebar-switcher">
-            <TenantSwitcher compact />
-          </div>
-        )}
         <div>
           <span className="eyebrow">ESPACIO DE TRABAJO</span>
           <nav aria-label="Administración">
             <Link
-              className={pathname === adminHome ? "active" : ""}
-              href={adminHome}
+              className={pathname === "/admin" ? "active" : ""}
+              href="/admin"
             >
               <LayoutDashboard size={17} />
-              Vista general
+              Resumen
             </Link>
             <Link
-              className={pathname.startsWith(adminEvents) ? "active" : ""}
-              href={adminEvents}
+              className={pathname.startsWith("/admin/eventos") ? "active" : ""}
+              href="/admin/eventos"
             >
               <CalendarDays size={17} />
               Eventos
             </Link>
             <Link
-              className={pathname.startsWith(adminSales) ? "active" : ""}
-              href={adminSales}
+              className={pathname.startsWith("/admin/ventas") ? "active" : ""}
+              href="/admin/ventas"
             >
               <ReceiptText size={17} />
-              Ventas
-            </Link>
-            <Link href="/">
-              <ArrowLeftRight size={17} />
-              Cambiar organización
+              Ventas y boletos
             </Link>
           </nav>
         </div>
         <div className="sidebar-bottom">
-          {tenant?.name || "Administración de eventos"}
+          {organizerName}
           <br />
           <span className="small">Acceso de organizador (ADMIN)</span>
         </div>
@@ -105,8 +86,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       <div className="admin-main">
         <header className="admin-topbar">
           <span>
-            {tenant?.name || tenantSlug || "Organización"}{" "}
-            <span aria-hidden>/</span> {currentSection}
+            {organizerName} <span aria-hidden>/</span> {currentSection}
           </span>
           <div className="admin-user">
             <span className="avatar">AD</span>
@@ -116,8 +96,8 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               size="icon"
               aria-label="Cerrar sesión"
               onClick={() => {
-                saveSession(null, tenantSlug);
-                router.replace(loginHref);
+                clearSession();
+                router.replace("/ingresar");
               }}
             >
               <LogOut size={16} />

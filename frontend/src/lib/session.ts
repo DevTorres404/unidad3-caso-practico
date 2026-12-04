@@ -1,211 +1,144 @@
 import type { Session } from "./models";
-import { getActiveTenantSlug, normalizeTenantSlug } from "./tenant";
 
-const TENANT_KEY_PREFIX = "butaca.session.v2.";
-const PLATFORM_KEY = "butaca.platform.session.v2";
+export const SESSION_STORAGE_KEY = "butaca.session.v3";
+const SESSION_CHANGE_EVENT = "butaca:session-change";
 
-const tenantCache = new Map<string, Session | null | undefined>();
-let platformCache: Session | null | undefined;
+let sessionCache: Session | null | undefined;
+const listeners = new Set<() => void>();
 
-const tenantListeners = new Set<() => void>();
-const platformListeners = new Set<() => void>();
-
-function notifyTenantListeners() {
-  tenantListeners.forEach((listener) => listener());
+function notifyListeners() {
+  listeners.forEach((listener) => listener());
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(SESSION_CHANGE_EVENT));
+  }
 }
 
-function notifyPlatformListeners() {
-  platformListeners.forEach((listener) => listener());
-}
-
-export function tenantSessionStorageKey(tenantSlug: string): string {
-  return `${TENANT_KEY_PREFIX}${tenantSlug}`;
-}
-
-export function platformSessionStorageKey(): string {
-  return PLATFORM_KEY;
-}
-
-function isValidTenantSession(
-  saved: unknown,
-  expectedSlug: string,
-): saved is Session {
+function isValidSession(saved: unknown): saved is Session {
   if (!saved || typeof saved !== "object") return false;
   const candidate = saved as Partial<Session>;
-  return (
-    typeof candidate.token === "string" &&
-    candidate.token.length > 0 &&
-    typeof candidate.expiresAt === "number" &&
-    typeof candidate.user?.id === "string" &&
-    typeof candidate.user?.email === "string" &&
-    (candidate.user?.role === "USER" || candidate.user?.role === "ADMIN") &&
-    candidate.user?.tenant_slug === expectedSlug
-  );
-}
-
-function isValidPlatformSession(saved: unknown): saved is Session {
-  if (!saved || typeof saved !== "object") return false;
-  const candidate = saved as Partial<Session>;
-  return (
-    typeof candidate.token === "string" &&
-    candidate.token.length > 0 &&
-    typeof candidate.expiresAt === "number" &&
-    typeof candidate.user?.id === "string" &&
-    typeof candidate.user?.email === "string" &&
-    candidate.user?.role === "SUPER_ADMIN"
-  );
-}
-
-function resolveSlug(tenantSlug?: string | null): string | null {
-  return normalizeTenantSlug(tenantSlug) ?? getActiveTenantSlug();
-}
-
-export function readSession(tenantSlug?: string | null): Session | null {
-  if (typeof window === "undefined") return null;
-  const slug = resolveSlug(tenantSlug);
-  if (!slug) return null;
-
-  let current = tenantCache.get(slug);
-  if (current === undefined) {
-    try {
-      const parsed = JSON.parse(
-        localStorage.getItem(tenantSessionStorageKey(slug)) ?? "null",
-      );
-      current = isValidTenantSession(parsed, slug) ? parsed : null;
-    } catch {
-      current = null;
-    }
-    tenantCache.set(slug, current);
+  const user = candidate.user;
+  if (
+    typeof candidate.token !== "string" ||
+    candidate.token.length === 0 ||
+    typeof candidate.expiresAt !== "number" ||
+    !Number.isFinite(candidate.expiresAt) ||
+    !user ||
+    typeof user.id !== "string" ||
+    user.id.length === 0 ||
+    typeof user.email !== "string" ||
+    user.email.length === 0
+  ) {
+    return false;
   }
 
-  if (current && current.expiresAt <= Date.now()) {
-    current = null;
-    tenantCache.set(slug, null);
+  if (user.role === "ADMIN") {
+    return (
+      typeof user.tenant_id === "string" &&
+      user.tenant_id.length > 0 &&
+      typeof user.tenant_slug === "string" &&
+      user.tenant_slug.length > 0
+    );
+  }
+
+  if (user.role === "USER" || user.role === "SUPER_ADMIN") {
+    return (
+      (user.tenant_id === null || user.tenant_id === undefined) &&
+      (user.tenant_slug === null || user.tenant_slug === undefined)
+    );
+  }
+
+  return false;
+}
+
+export function readSession(): Session | null {
+  if (typeof window === "undefined") return null;
+
+  if (sessionCache === undefined) {
     try {
-      localStorage.removeItem(tenantSessionStorageKey(slug));
+      const parsed = JSON.parse(
+        localStorage.getItem(SESSION_STORAGE_KEY) ?? "null",
+      );
+      sessionCache = isValidSession(parsed) ? parsed : null;
+    } catch {
+      sessionCache = null;
+    }
+  }
+
+  if (sessionCache && sessionCache.expiresAt <= Date.now()) {
+    sessionCache = null;
+    try {
+      localStorage.removeItem(SESSION_STORAGE_KEY);
     } catch {
       /* Memory-only session remains supported. */
     }
   }
 
-  return current ?? null;
+  return sessionCache ?? null;
 }
 
-export function saveSession(
-  session: Session | null,
-  tenantSlug?: string | null,
-) {
-  const slug =
-    normalizeTenantSlug(tenantSlug) ??
-    normalizeTenantSlug(session?.user.tenant_slug) ??
-    getActiveTenantSlug();
+export function writeSession(session: Session | null) {
+  if (session && !isValidSession(session)) {
+    return;
+  }
 
-  if (!slug) {
-    if (!session) {
-      tenantCache.clear();
-      notifyTenantListeners();
+  sessionCache = session;
+  if (typeof window !== "undefined") {
+    try {
+      if (session) {
+        localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
+      } else {
+        localStorage.removeItem(SESSION_STORAGE_KEY);
+      }
+    } catch {
+      /* Private browsing may disallow persistence. */
     }
-    return;
   }
 
-  if (session && !isValidTenantSession(session, slug)) {
-    return;
-  }
+  notifyListeners();
+}
 
-  tenantCache.set(slug, session);
-  try {
-    const key = tenantSessionStorageKey(slug);
-    if (session) localStorage.setItem(key, JSON.stringify(session));
-    else localStorage.removeItem(key);
-  } catch {
-    /* Private browsing may disallow persistence. */
-  }
-  notifyTenantListeners();
+export function clearSession() {
+  writeSession(null);
+}
+
+export function saveSession(session: Session | null) {
+  writeSession(session);
 }
 
 export function subscribeSession(listener: () => void) {
-  tenantListeners.add(listener);
+  listeners.add(listener);
+  if (typeof window === "undefined") {
+    return () => {
+      listeners.delete(listener);
+    };
+  }
+
+  const onStorage = (event: StorageEvent) => {
+    if (!event.key || event.key === SESSION_STORAGE_KEY) {
+      sessionCache = undefined;
+      listener();
+    }
+  };
+
+  window.addEventListener("storage", onStorage);
+  window.addEventListener(SESSION_CHANGE_EVENT, listener);
   return () => {
-    tenantListeners.delete(listener);
+    listeners.delete(listener);
+    window.removeEventListener("storage", onStorage);
+    window.removeEventListener(SESSION_CHANGE_EVENT, listener);
   };
 }
 
 export function syncSession(event?: StorageEvent) {
-  if (event?.key) {
-    if (event.key === PLATFORM_KEY) {
-      syncPlatformSession(event);
-      return;
-    }
-    if (!event.key.startsWith(TENANT_KEY_PREFIX)) return;
-    const slug = event.key.slice(TENANT_KEY_PREFIX.length);
-    tenantCache.delete(slug);
-  } else {
-    tenantCache.clear();
-  }
-  notifyTenantListeners();
-}
-
-export function readPlatformSession(): Session | null {
-  if (typeof window === "undefined") return null;
-  if (platformCache === undefined) {
-    try {
-      const parsed = JSON.parse(localStorage.getItem(PLATFORM_KEY) ?? "null");
-      platformCache = isValidPlatformSession(parsed) ? parsed : null;
-    } catch {
-      platformCache = null;
-    }
-  }
-  if (platformCache && platformCache.expiresAt <= Date.now()) {
-    platformCache = null;
-    try {
-      localStorage.removeItem(PLATFORM_KEY);
-    } catch {
-      /* Memory-only session remains supported. */
-    }
-  }
-  return platformCache ?? null;
-}
-
-export function savePlatformSession(session: Session | null) {
-  if (session && !isValidPlatformSession(session)) {
-    return;
-  }
-  platformCache = session;
-  try {
-    if (session) localStorage.setItem(PLATFORM_KEY, JSON.stringify(session));
-    else localStorage.removeItem(PLATFORM_KEY);
-  } catch {
-    /* Private browsing may disallow persistence. */
-  }
-  notifyPlatformListeners();
-}
-
-export function subscribePlatformSession(listener: () => void) {
-  platformListeners.add(listener);
-  return () => {
-    platformListeners.delete(listener);
-  };
-}
-
-export function syncPlatformSession(event?: StorageEvent) {
-  if (event?.key && event.key !== PLATFORM_KEY) return;
-  platformCache = undefined;
-  notifyPlatformListeners();
+  if (event?.key && event.key !== SESSION_STORAGE_KEY) return;
+  sessionCache = undefined;
+  listeners.forEach((listener) => listener());
 }
 
 export function checkSessionExpiry() {
-  const activeSlug = getActiveTenantSlug();
-  if (activeSlug) {
-    const previous = tenantCache.get(activeSlug);
-    readSession(activeSlug);
-    if (previous !== tenantCache.get(activeSlug)) {
-      notifyTenantListeners();
-    }
-  }
-
-  const prevPlatform = platformCache;
-  readPlatformSession();
-  if (prevPlatform !== platformCache) {
-    notifyPlatformListeners();
+  const previous = sessionCache;
+  readSession();
+  if (previous !== sessionCache) {
+    notifyListeners();
   }
 }

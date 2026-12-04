@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { PlatformDashboard } from "./dashboard";
 import { PlatformTenantDetail } from "./tenant-detail";
-import { savePlatformSession } from "@/lib/session";
+import { writeSession } from "@/lib/session";
 import { navigation } from "@/test/setup";
 import type {
   PlatformMetricsOverview,
@@ -80,7 +80,7 @@ const overviewFixture: PlatformMetricsOverview = {
 
 describe("Platform SUPER_ADMIN dashboard and tenant detail", () => {
   it("renders global KPIs, tenant metrics table, and allows creating and suspending tenants", async () => {
-    savePlatformSession(superAdminSession);
+    writeSession(superAdminSession);
     const fetcher = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
       if (url.endsWith("/platform/metrics/overview")) {
         return Promise.resolve(Response.json(overviewFixture));
@@ -159,7 +159,7 @@ describe("Platform SUPER_ADMIN dashboard and tenant detail", () => {
   });
 
   it("renders PlatformTenantDetail drill-down metrics", async () => {
-    savePlatformSession(superAdminSession);
+    writeSession(superAdminSession);
     navigation.params = { tenantId: "10000000-0000-4000-8000-000000000001" };
     const detailFixture: TenantMetricsDetail = {
       generated_at: "2026-12-04T12:00:00Z",

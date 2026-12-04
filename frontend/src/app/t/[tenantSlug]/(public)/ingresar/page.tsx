@@ -1,11 +1,5 @@
-import { Suspense } from "react";
-import { Loading } from "@/components/feedback";
-import { Login } from "@/features/auth/login";
+import { redirect } from "next/navigation";
 
-export default function TenantLoginPage() {
-  return (
-    <Suspense fallback={<Loading />}>
-      <Login />
-    </Suspense>
-  );
+export default function LegacyTenantLoginRedirect() {
+  redirect("/ingresar");
 }

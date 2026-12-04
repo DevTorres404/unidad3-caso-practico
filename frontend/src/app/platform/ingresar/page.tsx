@@ -1,11 +1,5 @@
-import { Suspense } from "react";
-import { Loading } from "@/components/feedback";
-import { PlatformLogin } from "@/features/platform/login";
+import { redirect } from "next/navigation";
 
-export default function PlatformLoginPage() {
-  return (
-    <Suspense fallback={<Loading />}>
-      <PlatformLogin />
-    </Suspense>
-  );
+export default function PlatformLoginRedirectPage() {
+  redirect("/ingresar");
 }
