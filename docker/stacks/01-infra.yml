@@ -1,0 +1,149 @@
+# =============================================================================
+# Stack 01: Infrastructure (PostgreSQL per service, Redis, RabbitMQ)
+# =============================================================================
+
+services:
+  events-db:
+    image: postgres:16-alpine
+    container_name: ticketing-events-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${EVENTS_DB_DATABASE:-events_db}
+      POSTGRES_USER: ${EVENTS_DB_USERNAME:-events_user}
+      POSTGRES_PASSWORD: ${EVENTS_DB_PASSWORD:-events_secret}
+    ports:
+      - "127.0.0.1:${EVENTS_DB_HOST_PORT:-5432}:5432"
+    volumes:
+      - events_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${EVENTS_DB_USERNAME:-events_user} -d ${EVENTS_DB_DATABASE:-events_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - ticketing-net
+
+  availability-db:
+    image: postgres:16-alpine
+    container_name: ticketing-availability-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${AVAILABILITY_DB_DATABASE:-availability_db}
+      POSTGRES_USER: ${AVAILABILITY_DB_USERNAME:-availability_user}
+      POSTGRES_PASSWORD: ${AVAILABILITY_DB_PASSWORD:-availability_secret}
+    ports:
+      - "127.0.0.1:${AVAILABILITY_DB_HOST_PORT:-5433}:5432"
+    volumes:
+      - availability_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${AVAILABILITY_DB_USERNAME:-availability_user} -d ${AVAILABILITY_DB_DATABASE:-availability_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - ticketing-net
+
+  bookings-db:
+    image: postgres:16-alpine
+    container_name: ticketing-bookings-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${BOOKINGS_DB_DATABASE:-bookings_db}
+      POSTGRES_USER: ${BOOKINGS_DB_USERNAME:-bookings_user}
+      POSTGRES_PASSWORD: ${BOOKINGS_DB_PASSWORD:-bookings_secret}
+    ports:
+      - "127.0.0.1:${BOOKINGS_DB_HOST_PORT:-5434}:5432"
+    volumes:
+      - bookings_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${BOOKINGS_DB_USERNAME:-bookings_user} -d ${BOOKINGS_DB_DATABASE:-bookings_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - ticketing-net
+
+  payments-db:
+    image: postgres:16-alpine
+    container_name: ticketing-payments-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${PAYMENTS_DB_DATABASE:-payments_db}
+      POSTGRES_USER: ${PAYMENTS_DB_USERNAME:-payments_user}
+      POSTGRES_PASSWORD: ${PAYMENTS_DB_PASSWORD:-payments_secret}
+    ports:
+      - "127.0.0.1:${PAYMENTS_DB_HOST_PORT:-5435}:5432"
+    volumes:
+      - payments_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PAYMENTS_DB_USERNAME:-payments_user} -d ${PAYMENTS_DB_DATABASE:-payments_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - ticketing-net
+
+  redis:
+    image: redis:7-alpine
+    container_name: ticketing-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - ticketing-net
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: ticketing-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-ticketing}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-ticketing_secret}
+      RABBITMQ_DEFAULT_VHOST: ${RABBITMQ_VHOST:-/}
+    ports:
+      - "127.0.0.1:${RABBITMQ_PORT:-5672}:5672"
+      - "127.0.0.1:${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+      - ../../docker/rabbitmq/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
+      - ../../docker/rabbitmq/definitions.json:/etc/rabbitmq/definitions.json:ro
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+    networks:
+      - ticketing-net
+
+networks:
+  ticketing-net:
+    external: true
+    name: ticketing-net
+
+volumes:
+  events_db_data:
+    external: true
+    name: unidad3-caso-practico_events_db_data
+  availability_db_data:
+    external: true
+    name: unidad3-caso-practico_availability_db_data
+  bookings_db_data:
+    external: true
+    name: unidad3-caso-practico_bookings_db_data
+  payments_db_data:
+    external: true
+    name: unidad3-caso-practico_payments_db_data
+  redis_data:
+    external: true
+    name: unidad3-caso-practico_redis_data
+  rabbitmq_data:
+    external: true
+    name: unidad3-caso-practico_rabbitmq_data

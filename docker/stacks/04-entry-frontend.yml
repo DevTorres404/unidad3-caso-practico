@@ -1,0 +1,63 @@
+# =============================================================================
+# Stack 04: Entrypoint (API Gateway) and Frontend
+# Startup order requires 01-infra and 02-microservices to be healthy first.
+# =============================================================================
+
+services:
+  api-gateway:
+    image: ticketing-php:local
+    build:
+      context: ../..
+      dockerfile: docker/php/Dockerfile
+    container_name: ticketing-api-gateway
+    restart: unless-stopped
+    ports:
+      - "${GATEWAY_PORT:-8000}:8000"
+    volumes:
+      - ../../services/api-gateway:/var/www/html
+      - gateway_vendor:/var/www/html/vendor
+    environment:
+      CACHE_STORE: redis
+      SESSION_DRIVER: array
+      APP_ENV: ${APP_ENV:-local}
+      APP_DEBUG: ${APP_DEBUG:-false}
+      BCRYPT_ROUNDS: ${BCRYPT_ROUNDS:-8}
+      EVENTS_SERVICE_URL: http://events-service:8000
+      AVAILABILITY_SERVICE_URL: http://availability-service:8000
+      BOOKINGS_SERVICE_URL: http://bookings-service:8000
+      PAYMENTS_SERVICE_URL: http://payments-service:8000
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-change-me-internal-service-token-2026}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PERSISTENT: "true"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - ticketing-net
+
+  frontend:
+    image: ticketing-frontend:local
+    build:
+      context: ../../frontend
+      dockerfile: Dockerfile
+      args:
+        API_GATEWAY_URL: http://api-gateway:8000
+    container_name: ticketing-frontend
+    restart: unless-stopped
+    ports:
+      - "${FRONTEND_PORT:-4200}:3000"
+    networks:
+      - ticketing-net
+
+networks:
+  ticketing-net:
+    external: true
+    name: ticketing-net
+
+volumes:
+  gateway_vendor:
+    external: true
+    name: unidad3-caso-practico_gateway_vendor

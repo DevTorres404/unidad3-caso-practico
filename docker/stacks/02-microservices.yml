@@ -1,0 +1,186 @@
+# =============================================================================
+# Stack 02: Core Domain Microservices (Laravel)
+# Startup order requires 01-infra to be healthy first.
+# =============================================================================
+
+x-php-service: &php-service
+  image: ticketing-php:local
+  build:
+    context: ../..
+    dockerfile: docker/php/Dockerfile
+  restart: unless-stopped
+  networks:
+    - ticketing-net
+
+services:
+  events-service:
+    <<: *php-service
+    container_name: ticketing-events-service
+    ports:
+      - "127.0.0.1:${EVENTS_SERVICE_PORT:-8001}:8000"
+    volumes:
+      - ../../services/events-service:/var/www/html
+      - events_vendor:/var/www/html/vendor
+    environment:
+      CACHE_STORE: redis
+      SESSION_DRIVER: array
+      APP_ENV: ${APP_ENV:-local}
+      APP_DEBUG: ${APP_DEBUG:-false}
+      DB_CONNECTION: pgsql
+      DB_HOST: events-db
+      DB_PORT: 5432
+      DB_DATABASE: ${EVENTS_DB_DATABASE:-events_db}
+      DB_USERNAME: ${EVENTS_DB_USERNAME:-events_user}
+      DB_PASSWORD: ${EVENTS_DB_PASSWORD:-events_secret}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PERSISTENT: "true"
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-ticketing}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-ticketing_secret}
+      RABBITMQ_VHOST: ${RABBITMQ_VHOST:-/}
+      RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-ticketing.events}
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-change-me-internal-service-token-2026}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  availability-service:
+    <<: *php-service
+    container_name: ticketing-availability-service
+    ports:
+      - "127.0.0.1:${AVAILABILITY_SERVICE_PORT:-8002}:8000"
+    volumes:
+      - ../../services/availability-service:/var/www/html
+      - availability_vendor:/var/www/html/vendor
+    environment:
+      CACHE_STORE: redis
+      SESSION_DRIVER: array
+      APP_ENV: ${APP_ENV:-local}
+      APP_DEBUG: ${APP_DEBUG:-false}
+      DB_CONNECTION: pgsql
+      DB_HOST: availability-db
+      DB_PORT: 5432
+      DB_DATABASE: ${AVAILABILITY_DB_DATABASE:-availability_db}
+      DB_USERNAME: ${AVAILABILITY_DB_USERNAME:-availability_user}
+      DB_PASSWORD: ${AVAILABILITY_DB_PASSWORD:-availability_secret}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PERSISTENT: "true"
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-ticketing}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-ticketing_secret}
+      RABBITMQ_VHOST: ${RABBITMQ_VHOST:-/}
+      RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-ticketing.events}
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-change-me-internal-service-token-2026}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  bookings-service:
+    <<: *php-service
+    container_name: ticketing-bookings-service
+    ports:
+      - "127.0.0.1:${BOOKINGS_SERVICE_PORT:-8003}:8000"
+    volumes:
+      - ../../services/bookings-service:/var/www/html
+      - bookings_vendor:/var/www/html/vendor
+    environment:
+      CACHE_STORE: redis
+      SESSION_DRIVER: array
+      APP_ENV: ${APP_ENV:-local}
+      APP_DEBUG: ${APP_DEBUG:-false}
+      DB_CONNECTION: pgsql
+      DB_HOST: bookings-db
+      DB_PORT: 5432
+      DB_DATABASE: ${BOOKINGS_DB_DATABASE:-bookings_db}
+      DB_USERNAME: ${BOOKINGS_DB_USERNAME:-bookings_user}
+      DB_PASSWORD: ${BOOKINGS_DB_PASSWORD:-bookings_secret}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PERSISTENT: "true"
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-ticketing}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-ticketing_secret}
+      RABBITMQ_VHOST: ${RABBITMQ_VHOST:-/}
+      RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-ticketing.events}
+      AVAILABILITY_SERVICE_URL: http://availability-service:8000
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-change-me-internal-service-token-2026}
+      BOOKING_TTL_SECONDS: ${BOOKING_TTL_SECONDS:-600}
+      MAX_SEATS_PER_BOOKING: ${MAX_SEATS_PER_BOOKING:-10}
+      TICKET_SIGNING_SECRET: ${TICKET_SIGNING_SECRET:-change-me-ticket-hmac-secret-2026}
+    depends_on:
+      availability-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  payments-service:
+    <<: *php-service
+    container_name: ticketing-payments-service
+    ports:
+      - "127.0.0.1:${PAYMENTS_SERVICE_PORT:-8004}:8000"
+    volumes:
+      - ../../services/payments-service:/var/www/html
+      - payments_vendor:/var/www/html/vendor
+    environment:
+      CACHE_STORE: redis
+      SESSION_DRIVER: array
+      APP_ENV: ${APP_ENV:-local}
+      APP_DEBUG: ${APP_DEBUG:-false}
+      DB_CONNECTION: pgsql
+      DB_HOST: payments-db
+      DB_PORT: 5432
+      DB_DATABASE: ${PAYMENTS_DB_DATABASE:-payments_db}
+      DB_USERNAME: ${PAYMENTS_DB_USERNAME:-payments_user}
+      DB_PASSWORD: ${PAYMENTS_DB_PASSWORD:-payments_secret}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PERSISTENT: "true"
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-ticketing}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-ticketing_secret}
+      RABBITMQ_VHOST: ${RABBITMQ_VHOST:-/}
+      RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-ticketing.events}
+      BOOKINGS_SERVICE_URL: http://bookings-service:8000
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-change-me-internal-service-token-2026}
+      PAYMENT_SIMULATION_APPROVAL_RATE: ${PAYMENT_SIMULATION_APPROVAL_RATE:-0.85}
+      PAYMENT_SIMULATION_LATENCY_MS: ${PAYMENT_SIMULATION_LATENCY_MS:-0}
+    depends_on:
+      bookings-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+networks:
+  ticketing-net:
+    external: true
+    name: ticketing-net
+
+volumes:
+  events_vendor:
+    external: true
+    name: unidad3-caso-practico_events_vendor
+  availability_vendor:
+    external: true
+    name: unidad3-caso-practico_availability_vendor
+  bookings_vendor:
+    external: true
+    name: unidad3-caso-practico_bookings_vendor
+  payments_vendor:
+    external: true
+    name: unidad3-caso-practico_payments_vendor
