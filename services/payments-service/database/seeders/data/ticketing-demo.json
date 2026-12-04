@@ -1,155 +1,244 @@
 {
-  "version": 1,
+  "version": 2,
   "booking_ttl_seconds": 600,
-  "users": [
+  "tenants": [
     {
-      "id": "00000000-0000-4000-8000-000000000002",
-      "name": "Usuario 1",
-      "email": "user1@ticketing.test",
-      "role": "USER"
+      "key": "luna-live",
+      "id": "10000000-0000-4000-8000-000000000001",
+      "slug": "luna-live",
+      "name": "Luna Live Entertainment",
+      "users": [
+        {
+          "key": "user1",
+          "id": "10000000-0000-4000-8000-000000000102",
+          "name": "Luna Live User 1",
+          "email": "user1@luna-live.test",
+          "role": "USER"
+        },
+        {
+          "key": "user2",
+          "id": "10000000-0000-4000-8000-000000000103",
+          "name": "Luna Live User 2",
+          "email": "user2@luna-live.test",
+          "role": "USER"
+        }
+      ]
     },
     {
-      "id": "00000000-0000-4000-8000-000000000003",
-      "name": "Usuario 2",
-      "email": "user2@ticketing.test",
-      "role": "USER"
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000000004",
-      "name": "Usuario 3",
-      "email": "user3@ticketing.test",
-      "role": "USER"
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000000005",
-      "name": "Usuario 4",
-      "email": "user4@ticketing.test",
-      "role": "USER"
+      "key": "arena-pro",
+      "id": "20000000-0000-4000-8000-000000000002",
+      "slug": "arena-pro",
+      "name": "Arena Pro Deportes & Shows",
+      "users": [
+        {
+          "key": "user1",
+          "id": "20000000-0000-4000-8000-000000000202",
+          "name": "Arena Pro User 1",
+          "email": "user1@arena-pro.test",
+          "role": "USER"
+        },
+        {
+          "key": "user2",
+          "id": "20000000-0000-4000-8000-000000000203",
+          "name": "Arena Pro User 2",
+          "email": "user2@arena-pro.test",
+          "role": "USER"
+        }
+      ]
     }
   ],
   "organizers": [
     {
-      "key": "organizer-1",
-      "name": "SonicWave Demo",
-      "contact_email": "sonicwave@demo.ticketing.test"
+      "key": "luna-org-1",
+      "tenant_key": "luna-live",
+      "name": "SonicWave Live Productions",
+      "contact_email": "sonicwave@luna-live.test"
     },
     {
-      "key": "organizer-2",
-      "name": "Deportes del Pacífico Demo",
-      "contact_email": "deportes@demo.ticketing.test"
+      "key": "luna-org-2",
+      "tenant_key": "luna-live",
+      "name": "Lumina Stage & Theater",
+      "contact_email": "lumina@luna-live.test"
     },
     {
-      "key": "organizer-3",
-      "name": "Escena Ecuador Demo",
-      "contact_email": "escena@demo.ticketing.test"
+      "key": "arena-org-1",
+      "tenant_key": "arena-pro",
+      "name": "Apex Sports Federation",
+      "contact_email": "sports@arena-pro.test"
+    },
+    {
+      "key": "arena-org-2",
+      "tenant_key": "arena-pro",
+      "name": "Nova Esports & Arena Group",
+      "contact_email": "esports@arena-pro.test"
     }
   ],
   "events": [
     {
-      "key": "event-1",
-      "organizer_key": "organizer-1",
-      "title": "Demo · Rock Sinfónico en Quito",
-      "description": "Evento de demostración con localidades numeradas y pagos simulados.",
+      "key": "luna-event-1",
+      "tenant_key": "luna-live",
+      "organizer_key": "luna-org-1",
+      "title": "Luna Symphonic Rock Night",
+      "description": "International rock concert backed by a 60-piece philharmonic orchestra and 360-degree lighting production.",
+      "image_url": "/images/events/rock-sinfonico.jpg",
       "category": "CONCERT",
-      "venue_name": "Arena de Quito",
-      "venue_address": "Av. de los Conciertos, Quito",
+      "venue_name": "Luna Grand Theater",
+      "venue_address": "1450 Symphony Ave, Downtown",
       "starts_in_days": 15,
       "duration_minutes": 150,
       "status": "PUBLISHED"
     },
     {
-      "key": "event-2",
-      "organizer_key": "organizer-1",
-      "title": "Demo · Electro Pulse Festival",
-      "description": "Evento de demostración con localidades numeradas y pagos simulados.",
+      "key": "luna-event-2",
+      "tenant_key": "luna-live",
+      "organizer_key": "luna-org-1",
+      "title": "Midnight Neon Electronic Live",
+      "description": "Open-air electronic showcase featuring headline DJs, synchronized laser production, and VIP lounge.",
+      "image_url": "/images/events/electro-pulse.jpg",
       "category": "CONCERT",
-      "venue_name": "Arena de Quito",
-      "venue_address": "Av. de los Conciertos, Quito",
-      "starts_in_days": 18,
-      "duration_minutes": 150,
+      "venue_name": "Luna Rooftop Pavilion",
+      "venue_address": "800 Skyline Blvd, Arts District",
+      "starts_in_days": 20,
+      "duration_minutes": 180,
       "status": "PUBLISHED"
     },
     {
-      "key": "event-3",
-      "organizer_key": "organizer-2",
-      "title": "Demo · Final de fútbol del Pacífico",
-      "description": "Evento de demostración con localidades numeradas y pagos simulados.",
-      "category": "SPORTS",
-      "venue_name": "Coliseo del Pacífico",
-      "venue_address": "Av. del Deporte, Guayaquil",
-      "starts_in_days": 21,
-      "duration_minutes": 150,
-      "status": "PUBLISHED"
-    },
-    {
-      "key": "event-4",
-      "organizer_key": "organizer-2",
-      "title": "Demo · Noche de baloncesto",
-      "description": "Evento de demostración con localidades numeradas y pagos simulados.",
-      "category": "SPORTS",
-      "venue_name": "Coliseo del Pacífico",
-      "venue_address": "Av. del Deporte, Guayaquil",
-      "starts_in_days": 24,
-      "duration_minutes": 150,
-      "status": "PUBLISHED"
-    },
-    {
-      "key": "event-5",
-      "organizer_key": "organizer-3",
-      "title": "Demo · Circo Acrobático Solis",
-      "description": "Evento de demostración con localidades numeradas y pagos simulados.",
+      "key": "luna-event-3",
+      "tenant_key": "luna-live",
+      "organizer_key": "luna-org-2",
+      "title": "Cirque Lumiere: Acrobatic Odyssey",
+      "description": "Contemporary aerial acrobatics and live theatrical score for all ages.",
+      "image_url": "/images/events/circo-solis.jpg",
       "category": "SHOW",
-      "venue_name": "Teatro de la Ciudad",
-      "venue_address": "Centro Cultural, Quito",
-      "starts_in_days": 27,
-      "duration_minutes": 150,
+      "venue_name": "Luna Grand Theater",
+      "venue_address": "1450 Symphony Ave, Downtown",
+      "starts_in_days": 25,
+      "duration_minutes": 140,
       "status": "PUBLISHED"
     },
     {
-      "key": "event-6",
-      "organizer_key": "organizer-3",
-      "title": "Demo · Comedia en vivo",
-      "description": "Evento de demostración con localidades numeradas y pagos simulados.",
-      "category": "SHOW",
-      "venue_name": "Teatro de la Ciudad",
-      "venue_address": "Centro Cultural, Quito",
+      "key": "luna-event-4",
+      "tenant_key": "luna-live",
+      "organizer_key": "luna-org-2",
+      "title": "Luna Jazz Acoustic Gala",
+      "description": "Intimate quartet evening recorded live during the previous Luna Live season.",
+      "image_url": "/images/events/standup-comedia.jpg",
+      "category": "CONCERT",
+      "venue_name": "Luna Chamber Hall",
+      "venue_address": "220 Conservatory St, Midtown",
+      "starts_in_days": -4,
+      "duration_minutes": 120,
+      "status": "COMPLETED"
+    },
+    {
+      "key": "luna-event-5",
+      "tenant_key": "luna-live",
+      "organizer_key": "luna-org-1",
+      "title": "Luna Winter Music Showcase (Cancelled)",
+      "description": "Cancelled outdoor concert with automated seat release and customer compensation records.",
+      "image_url": "/images/events/rock-sinfonico.jpg",
+      "category": "CONCERT",
+      "venue_name": "Luna Open Air Park",
+      "venue_address": "500 Parkside Way, West End",
       "starts_in_days": 30,
-      "duration_minutes": 150,
-      "status": "PUBLISHED"
-    },
-    {
-      "key": "event-7",
-      "organizer_key": "organizer-1",
-      "title": "Demo · Concierto cancelado",
-      "description": "Evento de demostración con localidades numeradas y pagos simulados.",
-      "category": "CONCERT",
-      "venue_name": "Teatro de la Ciudad",
-      "venue_address": "Centro Cultural, Quito",
-      "starts_in_days": 33,
       "duration_minutes": 150,
       "status": "CANCELLED"
     },
     {
-      "key": "event-8",
-      "organizer_key": "organizer-3",
-      "title": "Demo · Teatro de la temporada anterior",
-      "description": "Evento de demostración con localidades numeradas y pagos simulados.",
+      "key": "luna-event-6",
+      "tenant_key": "luna-live",
+      "organizer_key": "luna-org-2",
+      "title": "Luna Spring Broadway Preview",
+      "description": "Upcoming theatrical premiere currently in draft configuration.",
+      "image_url": "/images/events/circo-solis.jpg",
       "category": "SHOW",
-      "venue_name": "Teatro de la Ciudad",
-      "venue_address": "Centro Cultural, Quito",
+      "venue_name": "Luna Grand Theater",
+      "venue_address": "1450 Symphony Ave, Downtown",
+      "starts_in_days": 42,
+      "duration_minutes": 150,
+      "status": "DRAFT"
+    },
+    {
+      "key": "arena-event-1",
+      "tenant_key": "arena-pro",
+      "organizer_key": "arena-org-1",
+      "title": "Continental Football Derby Finals",
+      "description": "Single-match continental championship final with numbered stadium seating and VIP hospitality.",
+      "image_url": "/images/events/copa-continental.jpg",
+      "category": "SPORTS",
+      "venue_name": "Arena Pro National Stadium",
+      "venue_address": "3000 Champions Way, Sports City",
+      "starts_in_days": 16,
+      "duration_minutes": 150,
+      "status": "PUBLISHED"
+    },
+    {
+      "key": "arena-event-2",
+      "tenant_key": "arena-pro",
+      "organizer_key": "arena-org-2",
+      "title": "Apex Esports World Championship",
+      "description": "Live grand finals on center-stage LED rig with pro team fan zones and caster desk.",
+      "image_url": "/images/events/electro-pulse.jpg",
+      "category": "SHOW",
+      "venue_name": "Arena Pro Dome",
+      "venue_address": "910 Tech Arena Blvd, Innovation Hub",
+      "starts_in_days": 22,
+      "duration_minutes": 210,
+      "status": "PUBLISHED"
+    },
+    {
+      "key": "arena-event-3",
+      "tenant_key": "arena-pro",
+      "organizer_key": "arena-org-1",
+      "title": "Pro Basketball All-Star Clash",
+      "description": "All-star showcase featuring dunk contest, three-point shootout, and courtside seating.",
+      "image_url": "/images/events/gran-premio-baloncesto.jpg",
+      "category": "SPORTS",
+      "venue_name": "Arena Pro Indoor Coliseum",
+      "venue_address": "420 Olympic Plaza, North District",
+      "starts_in_days": 28,
+      "duration_minutes": 150,
+      "status": "PUBLISHED"
+    },
+    {
+      "key": "arena-event-4",
+      "tenant_key": "arena-pro",
+      "organizer_key": "arena-org-1",
+      "title": "Arena Pro Endurance Classic",
+      "description": "Completed championship meet from the previous Arena Pro tournament cycle.",
+      "image_url": "/images/events/copa-continental.jpg",
+      "category": "SPORTS",
+      "venue_name": "Arena Pro National Stadium",
+      "venue_address": "3000 Champions Way, Sports City",
       "starts_in_days": -3,
       "duration_minutes": 150,
       "status": "COMPLETED"
     },
     {
-      "key": "event-9",
-      "organizer_key": "organizer-3",
-      "title": "Demo · Festival en preparación",
-      "description": "Evento de demostración con localidades numeradas y pagos simulados.",
-      "category": "CONCERT",
-      "venue_name": "Teatro de la Ciudad",
-      "venue_address": "Centro Cultural, Quito",
-      "starts_in_days": 39,
+      "key": "arena-event-5",
+      "tenant_key": "arena-pro",
+      "organizer_key": "arena-org-2",
+      "title": "Arena Boxing Exhibition (Cancelled)",
+      "description": "Cancelled exhibition bout demonstrating tenant-isolated event cancellation compensation.",
+      "image_url": "/images/events/gran-premio-baloncesto.jpg",
+      "category": "SPORTS",
+      "venue_name": "Arena Pro Indoor Coliseum",
+      "venue_address": "420 Olympic Plaza, North District",
+      "starts_in_days": 34,
+      "duration_minutes": 150,
+      "status": "CANCELLED"
+    },
+    {
+      "key": "arena-event-6",
+      "tenant_key": "arena-pro",
+      "organizer_key": "arena-org-1",
+      "title": "Summer Athletics Qualifier",
+      "description": "Track and field qualifier event currently in draft state.",
+      "image_url": "/images/events/copa-continental.jpg",
+      "category": "SPORTS",
+      "venue_name": "Arena Pro National Stadium",
+      "venue_address": "3000 Champions Way, Sports City",
+      "starts_in_days": 45,
       "duration_minutes": 150,
       "status": "DRAFT"
     }
@@ -157,7 +246,7 @@
   "sections": [
     {
       "key": "vip",
-      "name": "VIP Norte",
+      "name": "VIP Front Row",
       "category": "VIP",
       "price_cents": 15000,
       "rows_count": 3,
@@ -165,7 +254,7 @@
     },
     {
       "key": "tribuna",
-      "name": "Tribuna Central",
+      "name": "Central Tribune",
       "category": "TRIBUNA",
       "price_cents": 8500,
       "rows_count": 4,
@@ -173,7 +262,7 @@
     },
     {
       "key": "general",
-      "name": "General Campo",
+      "name": "General Admission",
       "category": "GENERAL",
       "price_cents": 4500,
       "rows_count": 5,
@@ -182,402 +271,226 @@
   ],
   "bookings": [
     {
-      "key": "user1-pending",
-      "user_id": "00000000-0000-4000-8000-000000000002",
-      "event_key": "event-1",
-      "status": "PENDING",
-      "cancellation_reason": null,
-      "section_key": "vip",
-      "row_label": "A",
-      "seat_numbers": [
-        1,
-        2
-      ],
-      "created_minutes": 0,
-      "payment_status": "PENDING",
-      "payment_method": "SIMULATED_CARD"
-    },
-    {
-      "key": "user1-confirmed",
-      "user_id": "00000000-0000-4000-8000-000000000002",
-      "event_key": "event-2",
+      "key": "luna-user1-confirmed",
+      "tenant_key": "luna-live",
+      "user_id": "10000000-0000-4000-8000-000000000102",
+      "event_key": "luna-event-1",
       "status": "CONFIRMED",
       "cancellation_reason": null,
-      "section_key": "general",
-      "row_label": "B",
-      "seat_numbers": [
-        1,
-        2
-      ],
-      "created_minutes": -60,
-      "payment_status": "APPROVED",
-      "payment_method": "SIMULATED_CARD"
-    },
-    {
-      "key": "user1-cancelled",
-      "user_id": "00000000-0000-4000-8000-000000000002",
-      "event_key": "event-3",
-      "status": "CANCELLED",
-      "cancellation_reason": "USER_CANCELLED",
-      "section_key": "tribuna",
-      "row_label": "C",
-      "seat_numbers": [
-        1,
-        2
-      ],
-      "created_minutes": -30,
-      "payment_status": null,
-      "payment_method": "SIMULATED_CARD"
-    },
-    {
-      "key": "user1-expired",
-      "user_id": "00000000-0000-4000-8000-000000000002",
-      "event_key": "event-4",
-      "status": "EXPIRED",
-      "cancellation_reason": "EXPIRED",
-      "section_key": "general",
-      "row_label": "D",
-      "seat_numbers": [
-        1,
-        2
-      ],
-      "created_minutes": -30,
-      "payment_status": null,
-      "payment_method": "SIMULATED_CARD"
-    },
-    {
-      "key": "user1-rejected",
-      "user_id": "00000000-0000-4000-8000-000000000002",
-      "event_key": "event-5",
-      "status": "CANCELLED",
-      "cancellation_reason": "PAYMENT_REJECTED",
-      "section_key": "vip",
-      "row_label": "B",
-      "seat_numbers": [
-        1,
-        2
-      ],
-      "created_minutes": -30,
-      "payment_status": "REJECTED",
-      "payment_method": "SIMULATED_CARD"
-    },
-    {
-      "key": "user1-event-cancelled",
-      "user_id": "00000000-0000-4000-8000-000000000002",
-      "event_key": "event-7",
-      "status": "CANCELLED",
-      "cancellation_reason": "EVENT_CANCELLED",
       "section_key": "vip",
       "row_label": "A",
-      "seat_numbers": [
-        1,
-        2
-      ],
+      "seat_numbers": [1, 2],
       "created_minutes": -120,
       "payment_status": "APPROVED",
       "payment_method": "SIMULATED_CARD"
     },
     {
-      "key": "user2-pending",
-      "user_id": "00000000-0000-4000-8000-000000000003",
-      "event_key": "event-2",
-      "status": "PENDING",
-      "cancellation_reason": null,
-      "section_key": "vip",
-      "row_label": "A",
-      "seat_numbers": [
-        3,
-        4
-      ],
-      "created_minutes": 0,
-      "payment_status": "PENDING",
-      "payment_method": "SIMULATED_WALLET"
-    },
-    {
-      "key": "user2-confirmed",
-      "user_id": "00000000-0000-4000-8000-000000000003",
-      "event_key": "event-3",
+      "key": "luna-user2-confirmed",
+      "tenant_key": "luna-live",
+      "user_id": "10000000-0000-4000-8000-000000000103",
+      "event_key": "luna-event-2",
       "status": "CONFIRMED",
       "cancellation_reason": null,
-      "section_key": "general",
-      "row_label": "B",
-      "seat_numbers": [
-        3,
-        4
-      ],
-      "created_minutes": -60,
-      "payment_status": "APPROVED",
-      "payment_method": "SIMULATED_WALLET"
-    },
-    {
-      "key": "user2-cancelled",
-      "user_id": "00000000-0000-4000-8000-000000000003",
-      "event_key": "event-4",
-      "status": "CANCELLED",
-      "cancellation_reason": "USER_CANCELLED",
       "section_key": "tribuna",
-      "row_label": "C",
-      "seat_numbers": [
-        3,
-        4
-      ],
-      "created_minutes": -30,
-      "payment_status": null,
-      "payment_method": "SIMULATED_WALLET"
-    },
-    {
-      "key": "user2-expired",
-      "user_id": "00000000-0000-4000-8000-000000000003",
-      "event_key": "event-5",
-      "status": "EXPIRED",
-      "cancellation_reason": "EXPIRED",
-      "section_key": "general",
-      "row_label": "D",
-      "seat_numbers": [
-        3,
-        4
-      ],
-      "created_minutes": -30,
-      "payment_status": null,
-      "payment_method": "SIMULATED_WALLET"
-    },
-    {
-      "key": "user2-rejected",
-      "user_id": "00000000-0000-4000-8000-000000000003",
-      "event_key": "event-6",
-      "status": "CANCELLED",
-      "cancellation_reason": "PAYMENT_REJECTED",
-      "section_key": "vip",
       "row_label": "B",
-      "seat_numbers": [
-        3,
-        4
-      ],
-      "created_minutes": -30,
-      "payment_status": "REJECTED",
-      "payment_method": "SIMULATED_WALLET"
-    },
-    {
-      "key": "user2-event-cancelled",
-      "user_id": "00000000-0000-4000-8000-000000000003",
-      "event_key": "event-7",
-      "status": "CANCELLED",
-      "cancellation_reason": "EVENT_CANCELLED",
-      "section_key": "vip",
-      "row_label": "A",
-      "seat_numbers": [
-        3,
-        4
-      ],
-      "created_minutes": -120,
+      "seat_numbers": [1, 2],
+      "created_minutes": -90,
       "payment_status": "APPROVED",
       "payment_method": "SIMULATED_WALLET"
     },
     {
-      "key": "user3-pending",
-      "user_id": "00000000-0000-4000-8000-000000000004",
-      "event_key": "event-3",
+      "key": "luna-user1-pending",
+      "tenant_key": "luna-live",
+      "user_id": "10000000-0000-4000-8000-000000000102",
+      "event_key": "luna-event-3",
       "status": "PENDING",
       "cancellation_reason": null,
-      "section_key": "vip",
-      "row_label": "A",
-      "seat_numbers": [
-        5,
-        6
-      ],
-      "created_minutes": 0,
-      "payment_status": "PENDING",
-      "payment_method": "SIMULATED_TRANSFER"
-    },
-    {
-      "key": "user3-confirmed",
-      "user_id": "00000000-0000-4000-8000-000000000004",
-      "event_key": "event-4",
-      "status": "CONFIRMED",
-      "cancellation_reason": null,
       "section_key": "general",
-      "row_label": "B",
-      "seat_numbers": [
-        5,
-        6
-      ],
-      "created_minutes": -60,
-      "payment_status": "APPROVED",
-      "payment_method": "SIMULATED_TRANSFER"
-    },
-    {
-      "key": "user3-cancelled",
-      "user_id": "00000000-0000-4000-8000-000000000004",
-      "event_key": "event-5",
-      "status": "CANCELLED",
-      "cancellation_reason": "USER_CANCELLED",
-      "section_key": "tribuna",
-      "row_label": "C",
-      "seat_numbers": [
-        5,
-        6
-      ],
-      "created_minutes": -30,
-      "payment_status": null,
-      "payment_method": "SIMULATED_TRANSFER"
-    },
-    {
-      "key": "user3-expired",
-      "user_id": "00000000-0000-4000-8000-000000000004",
-      "event_key": "event-6",
-      "status": "EXPIRED",
-      "cancellation_reason": "EXPIRED",
-      "section_key": "general",
-      "row_label": "D",
-      "seat_numbers": [
-        5,
-        6
-      ],
-      "created_minutes": -30,
-      "payment_status": null,
-      "payment_method": "SIMULATED_TRANSFER"
-    },
-    {
-      "key": "user3-rejected",
-      "user_id": "00000000-0000-4000-8000-000000000004",
-      "event_key": "event-1",
-      "status": "CANCELLED",
-      "cancellation_reason": "PAYMENT_REJECTED",
-      "section_key": "vip",
-      "row_label": "B",
-      "seat_numbers": [
-        5,
-        6
-      ],
-      "created_minutes": -30,
-      "payment_status": "REJECTED",
-      "payment_method": "SIMULATED_TRANSFER"
-    },
-    {
-      "key": "user3-event-cancelled",
-      "user_id": "00000000-0000-4000-8000-000000000004",
-      "event_key": "event-7",
-      "status": "CANCELLED",
-      "cancellation_reason": "EVENT_CANCELLED",
-      "section_key": "vip",
       "row_label": "A",
-      "seat_numbers": [
-        5,
-        6
-      ],
-      "created_minutes": -120,
-      "payment_status": "APPROVED",
-      "payment_method": "SIMULATED_TRANSFER"
-    },
-    {
-      "key": "user4-pending",
-      "user_id": "00000000-0000-4000-8000-000000000005",
-      "event_key": "event-4",
-      "status": "PENDING",
-      "cancellation_reason": null,
-      "section_key": "vip",
-      "row_label": "A",
-      "seat_numbers": [
-        7,
-        8
-      ],
+      "seat_numbers": [1, 2],
       "created_minutes": 0,
       "payment_status": "PENDING",
       "payment_method": "SIMULATED_CARD"
     },
     {
-      "key": "user4-confirmed",
-      "user_id": "00000000-0000-4000-8000-000000000005",
-      "event_key": "event-5",
-      "status": "CONFIRMED",
-      "cancellation_reason": null,
-      "section_key": "general",
-      "row_label": "B",
-      "seat_numbers": [
-        7,
-        8
-      ],
-      "created_minutes": -60,
-      "payment_status": "APPROVED",
-      "payment_method": "SIMULATED_CARD"
-    },
-    {
-      "key": "user4-cancelled",
-      "user_id": "00000000-0000-4000-8000-000000000005",
-      "event_key": "event-6",
+      "key": "luna-user2-cancelled",
+      "tenant_key": "luna-live",
+      "user_id": "10000000-0000-4000-8000-000000000103",
+      "event_key": "luna-event-1",
       "status": "CANCELLED",
       "cancellation_reason": "USER_CANCELLED",
-      "section_key": "tribuna",
-      "row_label": "C",
-      "seat_numbers": [
-        7,
-        8
-      ],
-      "created_minutes": -30,
-      "payment_status": null,
-      "payment_method": "SIMULATED_CARD"
-    },
-    {
-      "key": "user4-expired",
-      "user_id": "00000000-0000-4000-8000-000000000005",
-      "event_key": "event-1",
-      "status": "EXPIRED",
-      "cancellation_reason": "EXPIRED",
       "section_key": "general",
-      "row_label": "D",
-      "seat_numbers": [
-        7,
-        8
-      ],
-      "created_minutes": -30,
+      "row_label": "C",
+      "seat_numbers": [3, 4],
+      "created_minutes": -45,
       "payment_status": null,
       "payment_method": "SIMULATED_CARD"
     },
     {
-      "key": "user4-rejected",
-      "user_id": "00000000-0000-4000-8000-000000000005",
-      "event_key": "event-2",
+      "key": "luna-user1-rejected",
+      "tenant_key": "luna-live",
+      "user_id": "10000000-0000-4000-8000-000000000102",
+      "event_key": "luna-event-2",
       "status": "CANCELLED",
       "cancellation_reason": "PAYMENT_REJECTED",
       "section_key": "vip",
       "row_label": "B",
-      "seat_numbers": [
-        7,
-        8
-      ],
+      "seat_numbers": [3, 4],
+      "created_minutes": -35,
+      "payment_status": "REJECTED",
+      "payment_method": "SIMULATED_TRANSFER"
+    },
+    {
+      "key": "luna-user2-expired",
+      "tenant_key": "luna-live",
+      "user_id": "10000000-0000-4000-8000-000000000103",
+      "event_key": "luna-event-3",
+      "status": "EXPIRED",
+      "cancellation_reason": "EXPIRED",
+      "section_key": "tribuna",
+      "row_label": "C",
+      "seat_numbers": [5, 6],
+      "created_minutes": -60,
+      "payment_status": null,
+      "payment_method": "SIMULATED_WALLET"
+    },
+    {
+      "key": "luna-user1-past-confirmed",
+      "tenant_key": "luna-live",
+      "user_id": "10000000-0000-4000-8000-000000000102",
+      "event_key": "luna-event-4",
+      "status": "CONFIRMED",
+      "cancellation_reason": null,
+      "section_key": "general",
+      "row_label": "B",
+      "seat_numbers": [1, 2],
+      "created_minutes": -6000,
+      "payment_status": "APPROVED",
+      "payment_method": "SIMULATED_CARD"
+    },
+    {
+      "key": "luna-user1-event-cancelled",
+      "tenant_key": "luna-live",
+      "user_id": "10000000-0000-4000-8000-000000000102",
+      "event_key": "luna-event-5",
+      "status": "CANCELLED",
+      "cancellation_reason": "EVENT_CANCELLED",
+      "section_key": "vip",
+      "row_label": "A",
+      "seat_numbers": [1, 2],
+      "created_minutes": -180,
+      "payment_status": "APPROVED",
+      "payment_method": "SIMULATED_CARD"
+    },
+    {
+      "key": "arena-user1-confirmed",
+      "tenant_key": "arena-pro",
+      "user_id": "20000000-0000-4000-8000-000000000202",
+      "event_key": "arena-event-1",
+      "status": "CONFIRMED",
+      "cancellation_reason": null,
+      "section_key": "vip",
+      "row_label": "A",
+      "seat_numbers": [1, 2],
+      "created_minutes": -110,
+      "payment_status": "APPROVED",
+      "payment_method": "SIMULATED_CARD"
+    },
+    {
+      "key": "arena-user2-confirmed",
+      "tenant_key": "arena-pro",
+      "user_id": "20000000-0000-4000-8000-000000000203",
+      "event_key": "arena-event-2",
+      "status": "CONFIRMED",
+      "cancellation_reason": null,
+      "section_key": "tribuna",
+      "row_label": "B",
+      "seat_numbers": [1, 2],
+      "created_minutes": -85,
+      "payment_status": "APPROVED",
+      "payment_method": "SIMULATED_WALLET"
+    },
+    {
+      "key": "arena-user1-pending",
+      "tenant_key": "arena-pro",
+      "user_id": "20000000-0000-4000-8000-000000000202",
+      "event_key": "arena-event-3",
+      "status": "PENDING",
+      "cancellation_reason": null,
+      "section_key": "general",
+      "row_label": "A",
+      "seat_numbers": [1, 2],
+      "created_minutes": 0,
+      "payment_status": "PENDING",
+      "payment_method": "SIMULATED_TRANSFER"
+    },
+    {
+      "key": "arena-user2-cancelled",
+      "tenant_key": "arena-pro",
+      "user_id": "20000000-0000-4000-8000-000000000203",
+      "event_key": "arena-event-1",
+      "status": "CANCELLED",
+      "cancellation_reason": "USER_CANCELLED",
+      "section_key": "general",
+      "row_label": "C",
+      "seat_numbers": [3, 4],
+      "created_minutes": -40,
+      "payment_status": null,
+      "payment_method": "SIMULATED_WALLET"
+    },
+    {
+      "key": "arena-user1-rejected",
+      "tenant_key": "arena-pro",
+      "user_id": "20000000-0000-4000-8000-000000000202",
+      "event_key": "arena-event-2",
+      "status": "CANCELLED",
+      "cancellation_reason": "PAYMENT_REJECTED",
+      "section_key": "vip",
+      "row_label": "B",
+      "seat_numbers": [3, 4],
       "created_minutes": -30,
       "payment_status": "REJECTED",
       "payment_method": "SIMULATED_CARD"
     },
     {
-      "key": "user4-event-cancelled",
-      "user_id": "00000000-0000-4000-8000-000000000005",
-      "event_key": "event-7",
-      "status": "CANCELLED",
-      "cancellation_reason": "EVENT_CANCELLED",
-      "section_key": "vip",
-      "row_label": "A",
-      "seat_numbers": [
-        7,
-        8
-      ],
-      "created_minutes": -120,
-      "payment_status": "APPROVED",
-      "payment_method": "SIMULATED_CARD"
+      "key": "arena-user2-expired",
+      "tenant_key": "arena-pro",
+      "user_id": "20000000-0000-4000-8000-000000000203",
+      "event_key": "arena-event-3",
+      "status": "EXPIRED",
+      "cancellation_reason": "EXPIRED",
+      "section_key": "tribuna",
+      "row_label": "C",
+      "seat_numbers": [5, 6],
+      "created_minutes": -55,
+      "payment_status": null,
+      "payment_method": "SIMULATED_WALLET"
     },
     {
-      "key": "user1-past-confirmed",
-      "user_id": "00000000-0000-4000-8000-000000000002",
-      "event_key": "event-8",
+      "key": "arena-user1-past-confirmed",
+      "tenant_key": "arena-pro",
+      "user_id": "20000000-0000-4000-8000-000000000202",
+      "event_key": "arena-event-4",
       "status": "CONFIRMED",
       "cancellation_reason": null,
       "section_key": "general",
       "row_label": "B",
-      "seat_numbers": [
-        1,
-        2
-      ],
-      "created_minutes": -5760,
+      "seat_numbers": [1, 2],
+      "created_minutes": -5000,
+      "payment_status": "APPROVED",
+      "payment_method": "SIMULATED_CARD"
+    },
+    {
+      "key": "arena-user1-event-cancelled",
+      "tenant_key": "arena-pro",
+      "user_id": "20000000-0000-4000-8000-000000000202",
+      "event_key": "arena-event-5",
+      "status": "CANCELLED",
+      "cancellation_reason": "EVENT_CANCELLED",
+      "section_key": "vip",
+      "row_label": "A",
+      "seat_numbers": [1, 2],
+      "created_minutes": -160,
       "payment_status": "APPROVED",
       "payment_method": "SIMULATED_CARD"
     }

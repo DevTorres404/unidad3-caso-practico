@@ -27,6 +27,7 @@ services:
       BOOKINGS_SERVICE_URL: http://bookings-service:8000
       PAYMENTS_SERVICE_URL: http://payments-service:8000
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-change-me-internal-service-token-2026}
+      TENANT_BASE_DOMAINS: ${TENANT_BASE_DOMAINS:-localhost,127.0.0.1}
       REDIS_HOST: redis
       REDIS_PORT: 6379
       REDIS_PERSISTENT: "true"

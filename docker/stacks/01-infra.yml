@@ -15,6 +15,7 @@ services:
       - "127.0.0.1:${EVENTS_DB_HOST_PORT:-5432}:5432"
     volumes:
       - events_db_data:/var/lib/postgresql/data
+      - ../../docker/postgres/init-rls-roles.sql:/docker-entrypoint-initdb.d/01-init-rls-roles.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${EVENTS_DB_USERNAME:-events_user} -d ${EVENTS_DB_DATABASE:-events_db}"]
       interval: 5s
@@ -35,6 +36,7 @@ services:
       - "127.0.0.1:${AVAILABILITY_DB_HOST_PORT:-5433}:5432"
     volumes:
       - availability_db_data:/var/lib/postgresql/data
+      - ../../docker/postgres/init-rls-roles.sql:/docker-entrypoint-initdb.d/01-init-rls-roles.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${AVAILABILITY_DB_USERNAME:-availability_user} -d ${AVAILABILITY_DB_DATABASE:-availability_db}"]
       interval: 5s
@@ -55,6 +57,7 @@ services:
       - "127.0.0.1:${BOOKINGS_DB_HOST_PORT:-5434}:5432"
     volumes:
       - bookings_db_data:/var/lib/postgresql/data
+      - ../../docker/postgres/init-rls-roles.sql:/docker-entrypoint-initdb.d/01-init-rls-roles.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${BOOKINGS_DB_USERNAME:-bookings_user} -d ${BOOKINGS_DB_DATABASE:-bookings_db}"]
       interval: 5s
@@ -75,6 +78,7 @@ services:
       - "127.0.0.1:${PAYMENTS_DB_HOST_PORT:-5435}:5432"
     volumes:
       - payments_db_data:/var/lib/postgresql/data
+      - ../../docker/postgres/init-rls-roles.sql:/docker-entrypoint-initdb.d/01-init-rls-roles.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${PAYMENTS_DB_USERNAME:-payments_user} -d ${PAYMENTS_DB_DATABASE:-payments_db}"]
       interval: 5s

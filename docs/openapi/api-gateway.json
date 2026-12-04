@@ -2,7 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Butaca · api-gateway",
-    "version": "1.0.0"
+    "version": "1.0.0",
+    "description": "Multitenant event ticketing API with PostgreSQL RLS isolation, RBAC enforcement, and RFC 7807 error contracts."
   },
   "servers": [
     {
@@ -10,9 +11,12 @@
     }
   ],
   "paths": {
-    "/api/v1/auth/login": {
-      "post": {
-        "summary": "Acceso con usuarios de prueba (contraseña: password)",
+    "/api/v1/tenants": {
+      "get": {
+        "summary": "List active tenants",
+        "tags": [
+          "Tenants"
+        ],
         "operationId": "api_gateway_0",
         "security": [],
         "parameters": [
@@ -27,25 +31,306 @@
         ],
         "responses": {
           "200": {
-            "description": "Respuesta correcta"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tenant"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "RFC 7807 Problem Details (tenant-required, tenant-header-conflict, invalid-idempotency-key)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (unauthorized)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (tenant-suspended, tenant-mismatch, role-forbidden-purchase, role-forbidden)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (tenant-not-found, resource-not-found)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (validation-failed)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "503": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (service-unavailable, lock-timeout)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tenants/{slug}": {
+      "get": {
+        "summary": "Get active tenant metadata by slug",
+        "tags": [
+          "Tenants"
+        ],
+        "operationId": "api_gateway_1",
+        "security": [],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tenant"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "RFC 7807 Problem Details (tenant-required, tenant-header-conflict, invalid-idempotency-key)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "RFC 7807 Problem Details (unauthorized)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "RFC 7807 Problem Details (tenant-suspended, tenant-mismatch, role-forbidden-purchase, role-forbidden)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RFC 7807 Problem Details (tenant-not-found, resource-not-found)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "RFC 7807 Problem Details (validation-failed)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "RFC 7807 Problem Details (service-unavailable, lock-timeout)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/login": {
+      "post": {
+        "summary": "Tenant-scoped login (demo password: password)",
+        "tags": [
+          "Authentication"
+        ],
+        "operationId": "api_gateway_2",
+        "security": [],
+        "parameters": [
+          {
+            "name": "X-Tenant-Slug",
+            "in": "header",
+            "required": false,
+            "description": "Tenant slug identifier (e.g. luna-live, arena-pro). Required unless resolved from host subdomain.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "luna-live"
+          },
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "RFC 7807 Problem Details (tenant-required, tenant-header-conflict, invalid-idempotency-key)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "RFC 7807 Problem Details (unauthorized)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "RFC 7807 Problem Details (tenant-suspended, tenant-mismatch, role-forbidden-purchase, role-forbidden)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RFC 7807 Problem Details (tenant-not-found, resource-not-found)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "RFC 7807 Problem Details (validation-failed)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "RFC 7807 Problem Details (service-unavailable, lock-timeout)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -72,10 +357,395 @@
         }
       }
     },
+    "/api/v1/auth/register": {
+      "post": {
+        "summary": "Register customer account (USER) in active tenant",
+        "tags": [
+          "Authentication"
+        ],
+        "operationId": "api_gateway_3",
+        "security": [],
+        "parameters": [
+          {
+            "name": "X-Tenant-Slug",
+            "in": "header",
+            "required": false,
+            "description": "Tenant slug identifier (e.g. luna-live, arena-pro). Required unless resolved from host subdomain.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "luna-live"
+          },
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "RFC 7807 Problem Details (tenant-required, tenant-header-conflict, invalid-idempotency-key)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "RFC 7807 Problem Details (unauthorized)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "RFC 7807 Problem Details (tenant-suspended, tenant-mismatch, role-forbidden-purchase, role-forbidden)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RFC 7807 Problem Details (tenant-not-found, resource-not-found)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "RFC 7807 Problem Details (validation-failed)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "RFC 7807 Problem Details (service-unavailable, lock-timeout)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "email",
+                  "password",
+                  "password_confirmation"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "email": {
+                    "type": "string"
+                  },
+                  "password": {
+                    "type": "string"
+                  },
+                  "password_confirmation": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/me": {
       "get": {
-        "summary": "Usuario autenticado",
-        "operationId": "api_gateway_1",
+        "summary": "Get authenticated user profile (includes tenant_id and tenant_slug)",
+        "tags": [
+          "Authentication"
+        ],
+        "operationId": "api_gateway_4",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Tenant-Slug",
+            "in": "header",
+            "required": false,
+            "description": "Tenant slug identifier (e.g. luna-live, arena-pro). Required unless resolved from host subdomain.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "luna-live"
+          },
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthUser"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "RFC 7807 Problem Details (tenant-required, tenant-header-conflict, invalid-idempotency-key)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "RFC 7807 Problem Details (unauthorized)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "RFC 7807 Problem Details (tenant-suspended, tenant-mismatch, role-forbidden-purchase, role-forbidden)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RFC 7807 Problem Details (tenant-not-found, resource-not-found)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "RFC 7807 Problem Details (validation-failed)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "RFC 7807 Problem Details (service-unavailable, lock-timeout)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/auth/login": {
+      "post": {
+        "summary": "Platform SUPER_ADMIN login (superadmin@platform.local)",
+        "tags": [
+          "Platform Admin"
+        ],
+        "operationId": "api_gateway_5",
+        "security": [],
+        "parameters": [
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "RFC 7807 Problem Details (tenant-required, tenant-header-conflict, invalid-idempotency-key)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "RFC 7807 Problem Details (unauthorized)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "RFC 7807 Problem Details (tenant-suspended, tenant-mismatch, role-forbidden-purchase, role-forbidden)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RFC 7807 Problem Details (tenant-not-found, resource-not-found)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "RFC 7807 Problem Details (validation-failed)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "RFC 7807 Problem Details (service-unavailable, lock-timeout)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "email",
+                  "password"
+                ],
+                "properties": {
+                  "email": {
+                    "type": "string"
+                  },
+                  "password": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/tenants": {
+      "get": {
+        "summary": "List all registered tenants (SUPER_ADMIN)",
+        "tags": [
+          "Platform Admin"
+        ],
+        "operationId": "api_gateway_6",
         "security": [
           {
             "bearerAuth": []
@@ -93,35 +763,605 @@
         ],
         "responses": {
           "200": {
-            "description": "Respuesta correcta"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tenant"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "RFC 7807 Problem Details (tenant-required, tenant-header-conflict, invalid-idempotency-key)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (unauthorized)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (tenant-suspended, tenant-mismatch, role-forbidden-purchase, role-forbidden)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (tenant-not-found, resource-not-found)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (validation-failed)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "503": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (service-unavailable, lock-timeout)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Create a new tenant (SUPER_ADMIN)",
+        "tags": [
+          "Platform Admin"
+        ],
+        "operationId": "api_gateway_7",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tenant"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "RFC 7807 Problem Details (tenant-required, tenant-header-conflict, invalid-idempotency-key)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "RFC 7807 Problem Details (unauthorized)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "RFC 7807 Problem Details (tenant-suspended, tenant-mismatch, role-forbidden-purchase, role-forbidden)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RFC 7807 Problem Details (tenant-not-found, resource-not-found)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "RFC 7807 Problem Details (validation-failed)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "RFC 7807 Problem Details (service-unavailable, lock-timeout)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "slug",
+                  "name"
+                ],
+                "properties": {
+                  "slug": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "ACTIVE",
+                      "SUSPENDED"
+                    ]
+                  },
+                  "branding": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/tenants/{tenantId}": {
+      "patch": {
+        "summary": "Update tenant metadata or status ACTIVE/SUSPENDED (SUPER_ADMIN)",
+        "tags": [
+          "Platform Admin"
+        ],
+        "operationId": "api_gateway_8",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tenant"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "RFC 7807 Problem Details (tenant-required, tenant-header-conflict, invalid-idempotency-key)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "RFC 7807 Problem Details (unauthorized)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "RFC 7807 Problem Details (tenant-suspended, tenant-mismatch, role-forbidden-purchase, role-forbidden)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RFC 7807 Problem Details (tenant-not-found, resource-not-found)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "RFC 7807 Problem Details (validation-failed)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "RFC 7807 Problem Details (service-unavailable, lock-timeout)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "ACTIVE",
+                      "SUSPENDED"
+                    ]
+                  },
+                  "branding": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/metrics/overview": {
+      "get": {
+        "summary": "Global platform metrics and per-tenant breakdown (SUPER_ADMIN)",
+        "tags": [
+          "Platform Admin"
+        ],
+        "operationId": "api_gateway_9",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformMetricsOverview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "RFC 7807 Problem Details (tenant-required, tenant-header-conflict, invalid-idempotency-key)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "RFC 7807 Problem Details (unauthorized)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "RFC 7807 Problem Details (tenant-suspended, tenant-mismatch, role-forbidden-purchase, role-forbidden)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RFC 7807 Problem Details (tenant-not-found, resource-not-found)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "RFC 7807 Problem Details (validation-failed)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "RFC 7807 Problem Details (service-unavailable, lock-timeout)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/tenants/{tenantId}/metrics": {
+      "get": {
+        "summary": "Detailed platform metrics for a single tenant (SUPER_ADMIN)",
+        "tags": [
+          "Platform Admin"
+        ],
+        "operationId": "api_gateway_10",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantMetricsDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "RFC 7807 Problem Details (tenant-required, tenant-header-conflict, invalid-idempotency-key)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "RFC 7807 Problem Details (unauthorized)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "RFC 7807 Problem Details (tenant-suspended, tenant-mismatch, role-forbidden-purchase, role-forbidden)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RFC 7807 Problem Details (tenant-not-found, resource-not-found)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "RFC 7807 Problem Details (validation-failed)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "RFC 7807 Problem Details (service-unavailable, lock-timeout)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
     },
     "/api/v1/events": {
       "get": {
-        "summary": "Catálogo de eventos",
-        "operationId": "api_gateway_2",
+        "summary": "List published events for active tenant",
+        "tags": [
+          "Events"
+        ],
+        "operationId": "api_gateway_11",
         "security": [],
         "parameters": [
+          {
+            "name": "X-Tenant-Slug",
+            "in": "header",
+            "required": false,
+            "description": "Tenant slug identifier (e.g. luna-live, arena-pro). Required unless resolved from host subdomain.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "luna-live"
+          },
           {
             "name": "X-Correlation-Id",
             "in": "header",
@@ -150,7 +1390,31 @@
             }
           },
           {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
             "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "per_page",
             "in": "query",
             "schema": {
               "type": "integer",
@@ -160,37 +1424,102 @@
         ],
         "responses": {
           "200": {
-            "description": "Respuesta correcta"
+            "description": "Success"
+          },
+          "400": {
+            "description": "RFC 7807 Problem Details (tenant-required, tenant-header-conflict, invalid-idempotency-key)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (unauthorized)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (tenant-suspended, tenant-mismatch, role-forbidden-purchase, role-forbidden)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (tenant-not-found, resource-not-found)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (validation-failed)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "503": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (service-unavailable, lock-timeout)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       },
       "post": {
-        "summary": "Crear evento (ADMIN en gateway)",
-        "operationId": "api_gateway_3",
+        "summary": "Create draft event (ADMIN)",
+        "tags": [
+          "Events"
+        ],
+        "operationId": "api_gateway_12",
         "security": [
           {
             "bearerAuth": []
           }
         ],
         "parameters": [
+          {
+            "name": "X-Tenant-Slug",
+            "in": "header",
+            "required": false,
+            "description": "Tenant slug identifier (e.g. luna-live, arena-pro). Required unless resolved from host subdomain.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "luna-live"
+          },
           {
             "name": "X-Correlation-Id",
             "in": "header",
@@ -202,25 +1531,84 @@
         ],
         "responses": {
           "201": {
-            "description": "Respuesta correcta"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Event"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "RFC 7807 Problem Details (tenant-required, tenant-header-conflict, invalid-idempotency-key)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (unauthorized)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (tenant-suspended, tenant-mismatch, role-forbidden-purchase, role-forbidden)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (tenant-not-found, resource-not-found)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (validation-failed)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "503": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (service-unavailable, lock-timeout)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -247,6 +1635,9 @@
                     "type": "string"
                   },
                   "description": {
+                    "type": "string"
+                  },
+                  "image_url": {
                     "type": "string"
                   },
                   "category": {
@@ -280,8 +1671,11 @@
     },
     "/api/v1/events/{eventId}": {
       "get": {
-        "summary": "Detalle de evento",
-        "operationId": "api_gateway_4",
+        "summary": "Get event details with sections",
+        "tags": [
+          "Events"
+        ],
+        "operationId": "api_gateway_13",
         "security": [],
         "parameters": [
           {
@@ -294,6 +1688,16 @@
             }
           },
           {
+            "name": "X-Tenant-Slug",
+            "in": "header",
+            "required": false,
+            "description": "Tenant slug identifier (e.g. luna-live, arena-pro). Required unless resolved from host subdomain.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "luna-live"
+          },
+          {
             "name": "X-Correlation-Id",
             "in": "header",
             "schema": {
@@ -304,31 +1708,93 @@
         ],
         "responses": {
           "200": {
-            "description": "Respuesta correcta"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Event"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "RFC 7807 Problem Details (tenant-required, tenant-header-conflict, invalid-idempotency-key)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (unauthorized)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (tenant-suspended, tenant-mismatch, role-forbidden-purchase, role-forbidden)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (tenant-not-found, resource-not-found)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (validation-failed)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "503": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (service-unavailable, lock-timeout)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       },
       "put": {
-        "summary": "Actualizar evento (ADMIN en gateway)",
-        "operationId": "api_gateway_5",
+        "summary": "Update, publish, or cancel event (ADMIN)",
+        "tags": [
+          "Events"
+        ],
+        "operationId": "api_gateway_14",
         "security": [
           {
             "bearerAuth": []
@@ -345,6 +1811,16 @@
             }
           },
           {
+            "name": "X-Tenant-Slug",
+            "in": "header",
+            "required": false,
+            "description": "Tenant slug identifier (e.g. luna-live, arena-pro). Required unless resolved from host subdomain.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "luna-live"
+          },
+          {
             "name": "X-Correlation-Id",
             "in": "header",
             "schema": {
@@ -355,25 +1831,84 @@
         ],
         "responses": {
           "200": {
-            "description": "Respuesta correcta"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Event"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "RFC 7807 Problem Details (tenant-required, tenant-header-conflict, invalid-idempotency-key)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (unauthorized)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (tenant-suspended, tenant-mismatch, role-forbidden-purchase, role-forbidden)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (tenant-not-found, resource-not-found)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (validation-failed)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "503": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (service-unavailable, lock-timeout)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -388,6 +1923,9 @@
                     "type": "string"
                   },
                   "description": {
+                    "type": "string"
+                  },
+                  "image_url": {
                     "type": "string"
                   },
                   "category": {
@@ -428,8 +1966,11 @@
         }
       },
       "delete": {
-        "summary": "Eliminar o cancelar evento (ADMIN en gateway)",
-        "operationId": "api_gateway_6",
+        "summary": "Delete draft or cancel published event (ADMIN)",
+        "tags": [
+          "Events"
+        ],
+        "operationId": "api_gateway_15",
         "security": [
           {
             "bearerAuth": []
@@ -446,6 +1987,16 @@
             }
           },
           {
+            "name": "X-Tenant-Slug",
+            "in": "header",
+            "required": false,
+            "description": "Tenant slug identifier (e.g. luna-live, arena-pro). Required unless resolved from host subdomain.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "luna-live"
+          },
+          {
             "name": "X-Correlation-Id",
             "in": "header",
             "schema": {
@@ -456,36 +2007,91 @@
         ],
         "responses": {
           "200": {
-            "description": "Respuesta correcta"
+            "description": "Success"
           },
           "204": {
-            "description": "Respuesta correcta"
+            "description": "No Content"
+          },
+          "400": {
+            "description": "RFC 7807 Problem Details (tenant-required, tenant-header-conflict, invalid-idempotency-key)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (unauthorized)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (tenant-suspended, tenant-mismatch, role-forbidden-purchase, role-forbidden)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (tenant-not-found, resource-not-found)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (validation-failed)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "503": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (service-unavailable, lock-timeout)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
     },
     "/api/v1/events/{eventId}/sections": {
       "get": {
-        "summary": "Localidades del evento",
-        "operationId": "api_gateway_7",
+        "summary": "List event sections",
+        "tags": [
+          "Sections"
+        ],
+        "operationId": "api_gateway_16",
         "security": [],
         "parameters": [
           {
@@ -498,6 +2104,16 @@
             }
           },
           {
+            "name": "X-Tenant-Slug",
+            "in": "header",
+            "required": false,
+            "description": "Tenant slug identifier (e.g. luna-live, arena-pro). Required unless resolved from host subdomain.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "luna-live"
+          },
+          {
             "name": "X-Correlation-Id",
             "in": "header",
             "schema": {
@@ -508,31 +2124,86 @@
         ],
         "responses": {
           "200": {
-            "description": "Respuesta correcta"
+            "description": "Success"
+          },
+          "400": {
+            "description": "RFC 7807 Problem Details (tenant-required, tenant-header-conflict, invalid-idempotency-key)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (unauthorized)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (tenant-suspended, tenant-mismatch, role-forbidden-purchase, role-forbidden)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (tenant-not-found, resource-not-found)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (validation-failed)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "503": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (service-unavailable, lock-timeout)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       },
       "post": {
-        "summary": "Crear localidad (ADMIN en gateway)",
-        "operationId": "api_gateway_8",
+        "summary": "Create event section (ADMIN)",
+        "tags": [
+          "Sections"
+        ],
+        "operationId": "api_gateway_17",
         "security": [
           {
             "bearerAuth": []
@@ -549,6 +2220,16 @@
             }
           },
           {
+            "name": "X-Tenant-Slug",
+            "in": "header",
+            "required": false,
+            "description": "Tenant slug identifier (e.g. luna-live, arena-pro). Required unless resolved from host subdomain.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "luna-live"
+          },
+          {
             "name": "X-Correlation-Id",
             "in": "header",
             "schema": {
@@ -559,25 +2240,77 @@
         ],
         "responses": {
           "201": {
-            "description": "Respuesta correcta"
+            "description": "Success"
+          },
+          "400": {
+            "description": "RFC 7807 Problem Details (tenant-required, tenant-header-conflict, invalid-idempotency-key)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (unauthorized)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (tenant-suspended, tenant-mismatch, role-forbidden-purchase, role-forbidden)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (tenant-not-found, resource-not-found)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (validation-failed)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "503": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (service-unavailable, lock-timeout)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -629,8 +2362,11 @@
     },
     "/api/v1/events/{eventId}/sections/{sectionId}": {
       "put": {
-        "summary": "Actualizar localidad (ADMIN en gateway)",
-        "operationId": "api_gateway_9",
+        "summary": "Update event section (ADMIN)",
+        "tags": [
+          "Sections"
+        ],
+        "operationId": "api_gateway_18",
         "security": [
           {
             "bearerAuth": []
@@ -656,6 +2392,16 @@
             }
           },
           {
+            "name": "X-Tenant-Slug",
+            "in": "header",
+            "required": false,
+            "description": "Tenant slug identifier (e.g. luna-live, arena-pro). Required unless resolved from host subdomain.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "luna-live"
+          },
+          {
             "name": "X-Correlation-Id",
             "in": "header",
             "schema": {
@@ -666,25 +2412,77 @@
         ],
         "responses": {
           "200": {
-            "description": "Respuesta correcta"
+            "description": "Success"
+          },
+          "400": {
+            "description": "RFC 7807 Problem Details (tenant-required, tenant-header-conflict, invalid-idempotency-key)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (unauthorized)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (tenant-suspended, tenant-mismatch, role-forbidden-purchase, role-forbidden)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (tenant-not-found, resource-not-found)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (validation-failed)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "503": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (service-unavailable, lock-timeout)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -734,8 +2532,11 @@
         }
       },
       "delete": {
-        "summary": "Eliminar localidad (ADMIN en gateway)",
-        "operationId": "api_gateway_10",
+        "summary": "Delete event section (ADMIN)",
+        "tags": [
+          "Sections"
+        ],
+        "operationId": "api_gateway_19",
         "security": [
           {
             "bearerAuth": []
@@ -761,6 +2562,16 @@
             }
           },
           {
+            "name": "X-Tenant-Slug",
+            "in": "header",
+            "required": false,
+            "description": "Tenant slug identifier (e.g. luna-live, arena-pro). Required unless resolved from host subdomain.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "luna-live"
+          },
+          {
             "name": "X-Correlation-Id",
             "in": "header",
             "schema": {
@@ -771,36 +2582,91 @@
         ],
         "responses": {
           "200": {
-            "description": "Respuesta correcta"
+            "description": "Success"
           },
           "204": {
-            "description": "Respuesta correcta"
+            "description": "No Content"
+          },
+          "400": {
+            "description": "RFC 7807 Problem Details (tenant-required, tenant-header-conflict, invalid-idempotency-key)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (unauthorized)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (tenant-suspended, tenant-mismatch, role-forbidden-purchase, role-forbidden)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (tenant-not-found, resource-not-found)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (validation-failed)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "503": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (service-unavailable, lock-timeout)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
     },
     "/api/v1/events/{eventId}/seats": {
       "get": {
-        "summary": "Consultar asientos",
-        "operationId": "api_gateway_11",
+        "summary": "List seats for an event",
+        "tags": [
+          "Availability"
+        ],
+        "operationId": "api_gateway_20",
         "security": [],
         "parameters": [
           {
@@ -811,6 +2677,16 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "X-Tenant-Slug",
+            "in": "header",
+            "required": false,
+            "description": "Tenant slug identifier (e.g. luna-live, arena-pro). Required unless resolved from host subdomain.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "luna-live"
           },
           {
             "name": "X-Correlation-Id",
@@ -843,33 +2719,88 @@
         ],
         "responses": {
           "200": {
-            "description": "Respuesta correcta"
+            "description": "Success"
+          },
+          "400": {
+            "description": "RFC 7807 Problem Details (tenant-required, tenant-header-conflict, invalid-idempotency-key)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (unauthorized)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (tenant-suspended, tenant-mismatch, role-forbidden-purchase, role-forbidden)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (tenant-not-found, resource-not-found)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (validation-failed)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "503": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (service-unavailable, lock-timeout)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
     },
     "/api/v1/events/{eventId}/availability/summary": {
       "get": {
-        "summary": "Resumen de disponibilidad",
-        "operationId": "api_gateway_12",
+        "summary": "Get seat availability summary per section",
+        "tags": [
+          "Availability"
+        ],
+        "operationId": "api_gateway_21",
         "security": [],
         "parameters": [
           {
@@ -882,6 +2813,16 @@
             }
           },
           {
+            "name": "X-Tenant-Slug",
+            "in": "header",
+            "required": false,
+            "description": "Tenant slug identifier (e.g. luna-live, arena-pro). Required unless resolved from host subdomain.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "luna-live"
+          },
+          {
             "name": "X-Correlation-Id",
             "in": "header",
             "schema": {
@@ -892,39 +2833,104 @@
         ],
         "responses": {
           "200": {
-            "description": "Respuesta correcta"
+            "description": "Success"
+          },
+          "400": {
+            "description": "RFC 7807 Problem Details (tenant-required, tenant-header-conflict, invalid-idempotency-key)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (unauthorized)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (tenant-suspended, tenant-mismatch, role-forbidden-purchase, role-forbidden)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (tenant-not-found, resource-not-found)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (validation-failed)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "503": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (service-unavailable, lock-timeout)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
     },
     "/api/v1/bookings": {
       "post": {
-        "summary": "Crear reserva temporal (TTL por defecto: 600 s)",
-        "operationId": "api_gateway_13",
+        "summary": "Create temporary reservation (USER only, TTL 600s)",
+        "tags": [
+          "Bookings"
+        ],
+        "operationId": "api_gateway_22",
         "security": [
           {
             "bearerAuth": []
           }
         ],
         "parameters": [
+          {
+            "name": "X-Tenant-Slug",
+            "in": "header",
+            "required": false,
+            "description": "Tenant slug identifier (e.g. luna-live, arena-pro). Required unless resolved from host subdomain.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "luna-live"
+          },
           {
             "name": "X-Correlation-Id",
             "in": "header",
@@ -946,31 +2952,94 @@
         ],
         "responses": {
           "200": {
-            "description": "Respuesta correcta"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Booking"
+                }
+              }
+            }
           },
           "201": {
-            "description": "Respuesta correcta"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Booking"
+                }
+              }
+            }
           },
           "400": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (tenant-required, tenant-header-conflict, invalid-idempotency-key)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (unauthorized)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (tenant-suspended, tenant-mismatch, role-forbidden-purchase, role-forbidden)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (tenant-not-found, resource-not-found)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (validation-failed)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "503": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (service-unavailable, lock-timeout)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -1006,8 +3075,11 @@
     },
     "/api/v1/bookings/{bookingId}": {
       "get": {
-        "summary": "Detalle de reserva",
-        "operationId": "api_gateway_14",
+        "summary": "Get booking details",
+        "tags": [
+          "Bookings"
+        ],
+        "operationId": "api_gateway_23",
         "security": [
           {
             "bearerAuth": []
@@ -1024,6 +3096,16 @@
             }
           },
           {
+            "name": "X-Tenant-Slug",
+            "in": "header",
+            "required": false,
+            "description": "Tenant slug identifier (e.g. luna-live, arena-pro). Required unless resolved from host subdomain.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "luna-live"
+          },
+          {
             "name": "X-Correlation-Id",
             "in": "header",
             "schema": {
@@ -1034,33 +3116,95 @@
         ],
         "responses": {
           "200": {
-            "description": "Respuesta correcta"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Booking"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "RFC 7807 Problem Details (tenant-required, tenant-header-conflict, invalid-idempotency-key)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (unauthorized)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (tenant-suspended, tenant-mismatch, role-forbidden-purchase, role-forbidden)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (tenant-not-found, resource-not-found)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (validation-failed)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "503": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (service-unavailable, lock-timeout)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
     },
     "/api/v1/users/{userId}/bookings": {
       "get": {
-        "summary": "Historial del usuario",
-        "operationId": "api_gateway_15",
+        "summary": "List bookings for user",
+        "tags": [
+          "Bookings"
+        ],
+        "operationId": "api_gateway_24",
         "security": [
           {
             "bearerAuth": []
@@ -1077,6 +3221,16 @@
             }
           },
           {
+            "name": "X-Tenant-Slug",
+            "in": "header",
+            "required": false,
+            "description": "Tenant slug identifier (e.g. luna-live, arena-pro). Required unless resolved from host subdomain.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "luna-live"
+          },
+          {
             "name": "X-Correlation-Id",
             "in": "header",
             "schema": {
@@ -1087,33 +3241,88 @@
         ],
         "responses": {
           "200": {
-            "description": "Respuesta correcta"
+            "description": "Success"
+          },
+          "400": {
+            "description": "RFC 7807 Problem Details (tenant-required, tenant-header-conflict, invalid-idempotency-key)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (unauthorized)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (tenant-suspended, tenant-mismatch, role-forbidden-purchase, role-forbidden)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (tenant-not-found, resource-not-found)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (validation-failed)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "503": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (service-unavailable, lock-timeout)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
     },
     "/api/v1/bookings/{bookingId}/cancel": {
       "post": {
-        "summary": "Cancelar reserva PENDING",
-        "operationId": "api_gateway_16",
+        "summary": "Cancel PENDING booking (USER only)",
+        "tags": [
+          "Bookings"
+        ],
+        "operationId": "api_gateway_25",
         "security": [
           {
             "bearerAuth": []
@@ -1130,6 +3339,16 @@
             }
           },
           {
+            "name": "X-Tenant-Slug",
+            "in": "header",
+            "required": false,
+            "description": "Tenant slug identifier (e.g. luna-live, arena-pro). Required unless resolved from host subdomain.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "luna-live"
+          },
+          {
             "name": "X-Correlation-Id",
             "in": "header",
             "schema": {
@@ -1140,33 +3359,95 @@
         ],
         "responses": {
           "200": {
-            "description": "Respuesta correcta"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Booking"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "RFC 7807 Problem Details (tenant-required, tenant-header-conflict, invalid-idempotency-key)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (unauthorized)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (tenant-suspended, tenant-mismatch, role-forbidden-purchase, role-forbidden)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (tenant-not-found, resource-not-found)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (validation-failed)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "503": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (service-unavailable, lock-timeout)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
     },
     "/api/v1/bookings/{bookingId}/tickets": {
       "get": {
-        "summary": "Entradas de una reserva CONFIRMED",
-        "operationId": "api_gateway_17",
+        "summary": "List digital QR tickets for CONFIRMED booking",
+        "tags": [
+          "Tickets"
+        ],
+        "operationId": "api_gateway_26",
         "security": [
           {
             "bearerAuth": []
@@ -1183,6 +3464,16 @@
             }
           },
           {
+            "name": "X-Tenant-Slug",
+            "in": "header",
+            "required": false,
+            "description": "Tenant slug identifier (e.g. luna-live, arena-pro). Required unless resolved from host subdomain.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "luna-live"
+          },
+          {
             "name": "X-Correlation-Id",
             "in": "header",
             "schema": {
@@ -1193,33 +3484,88 @@
         ],
         "responses": {
           "200": {
-            "description": "Respuesta correcta"
+            "description": "Success"
+          },
+          "400": {
+            "description": "RFC 7807 Problem Details (tenant-required, tenant-header-conflict, invalid-idempotency-key)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (unauthorized)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (tenant-suspended, tenant-mismatch, role-forbidden-purchase, role-forbidden)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (tenant-not-found, resource-not-found)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (validation-failed)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "503": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (service-unavailable, lock-timeout)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
     },
     "/api/v1/tickets/{ticketCode}": {
       "get": {
-        "summary": "Entrada y QR por código",
-        "operationId": "api_gateway_18",
+        "summary": "Get digital QR ticket by code",
+        "tags": [
+          "Tickets"
+        ],
+        "operationId": "api_gateway_27",
         "security": [
           {
             "bearerAuth": []
@@ -1235,6 +3581,16 @@
             }
           },
           {
+            "name": "X-Tenant-Slug",
+            "in": "header",
+            "required": false,
+            "description": "Tenant slug identifier (e.g. luna-live, arena-pro). Required unless resolved from host subdomain.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "luna-live"
+          },
+          {
             "name": "X-Correlation-Id",
             "in": "header",
             "schema": {
@@ -1245,39 +3601,432 @@
         ],
         "responses": {
           "200": {
-            "description": "Respuesta correcta"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ticket"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "RFC 7807 Problem Details (tenant-required, tenant-header-conflict, invalid-idempotency-key)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (unauthorized)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (tenant-suspended, tenant-mismatch, role-forbidden-purchase, role-forbidden)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (tenant-not-found, resource-not-found)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (validation-failed)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "503": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (service-unavailable, lock-timeout)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
     },
-    "/api/v1/payments": {
-      "post": {
-        "summary": "Registrar pago simulado (rechazo también devuelve 201)",
-        "operationId": "api_gateway_19",
+    "/api/v1/admin/bookings": {
+      "get": {
+        "summary": "List tenant-scoped bookings for organizer admin",
+        "tags": [
+          "Admin Sales"
+        ],
+        "operationId": "api_gateway_28",
         "security": [
           {
             "bearerAuth": []
           }
         ],
         "parameters": [
+          {
+            "name": "X-Tenant-Slug",
+            "in": "header",
+            "required": false,
+            "description": "Tenant slug identifier (e.g. luna-live, arena-pro). Required unless resolved from host subdomain.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "luna-live"
+          },
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "event_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "CONFIRMED",
+                "CANCELLED",
+                "EXPIRED"
+              ]
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminBookingSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "RFC 7807 Problem Details (tenant-required, tenant-header-conflict, invalid-idempotency-key)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "RFC 7807 Problem Details (unauthorized)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "RFC 7807 Problem Details (tenant-suspended, tenant-mismatch, role-forbidden-purchase, role-forbidden)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RFC 7807 Problem Details (tenant-not-found, resource-not-found)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "RFC 7807 Problem Details (validation-failed)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "RFC 7807 Problem Details (service-unavailable, lock-timeout)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/events/{eventId}/tickets": {
+      "get": {
+        "summary": "List issued and voided tickets for a tenant event",
+        "tags": [
+          "Admin Sales"
+        ],
+        "operationId": "api_gateway_29",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "eventId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Tenant-Slug",
+            "in": "header",
+            "required": false,
+            "description": "Tenant slug identifier (e.g. luna-live, arena-pro). Required unless resolved from host subdomain.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "luna-live"
+          },
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ISSUED",
+                "VOIDED"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminEventTicket"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "RFC 7807 Problem Details (tenant-required, tenant-header-conflict, invalid-idempotency-key)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "RFC 7807 Problem Details (unauthorized)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "RFC 7807 Problem Details (tenant-suspended, tenant-mismatch, role-forbidden-purchase, role-forbidden)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RFC 7807 Problem Details (tenant-not-found, resource-not-found)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "RFC 7807 Problem Details (validation-failed)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "RFC 7807 Problem Details (service-unavailable, lock-timeout)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/payments": {
+      "post": {
+        "summary": "Register simulated payment (USER only, rejection also returns 201)",
+        "tags": [
+          "Payments"
+        ],
+        "operationId": "api_gateway_30",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Tenant-Slug",
+            "in": "header",
+            "required": false,
+            "description": "Tenant slug identifier (e.g. luna-live, arena-pro). Required unless resolved from host subdomain.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "luna-live"
+          },
           {
             "name": "X-Correlation-Id",
             "in": "header",
@@ -1299,31 +4048,94 @@
         ],
         "responses": {
           "200": {
-            "description": "Respuesta correcta"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Payment"
+                }
+              }
+            }
           },
           "201": {
-            "description": "Respuesta correcta"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Payment"
+                }
+              }
+            }
           },
           "400": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (tenant-required, tenant-header-conflict, invalid-idempotency-key)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (unauthorized)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (tenant-suspended, tenant-mismatch, role-forbidden-purchase, role-forbidden)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (tenant-not-found, resource-not-found)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (validation-failed)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "503": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (service-unavailable, lock-timeout)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -1378,8 +4190,11 @@
     },
     "/api/v1/payments/{paymentId}": {
       "get": {
-        "summary": "Detalle de pago",
-        "operationId": "api_gateway_20",
+        "summary": "Get payment details",
+        "tags": [
+          "Payments"
+        ],
+        "operationId": "api_gateway_31",
         "security": [
           {
             "bearerAuth": []
@@ -1396,6 +4211,16 @@
             }
           },
           {
+            "name": "X-Tenant-Slug",
+            "in": "header",
+            "required": false,
+            "description": "Tenant slug identifier (e.g. luna-live, arena-pro). Required unless resolved from host subdomain.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "luna-live"
+          },
+          {
             "name": "X-Correlation-Id",
             "in": "header",
             "schema": {
@@ -1406,33 +4231,95 @@
         ],
         "responses": {
           "200": {
-            "description": "Respuesta correcta"
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Payment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "RFC 7807 Problem Details (tenant-required, tenant-header-conflict, invalid-idempotency-key)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (unauthorized)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (tenant-suspended, tenant-mismatch, role-forbidden-purchase, role-forbidden)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (tenant-not-found, resource-not-found)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (validation-failed)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "503": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (service-unavailable, lock-timeout)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
     },
     "/api/v1/bookings/{bookingId}/payments": {
       "get": {
-        "summary": "Historial de pagos de la reserva",
-        "operationId": "api_gateway_21",
+        "summary": "List payments for a booking",
+        "tags": [
+          "Payments"
+        ],
+        "operationId": "api_gateway_32",
         "security": [
           {
             "bearerAuth": []
@@ -1449,6 +4336,16 @@
             }
           },
           {
+            "name": "X-Tenant-Slug",
+            "in": "header",
+            "required": false,
+            "description": "Tenant slug identifier (e.g. luna-live, arena-pro). Required unless resolved from host subdomain.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "luna-live"
+          },
+          {
             "name": "X-Correlation-Id",
             "in": "header",
             "schema": {
@@ -1459,25 +4356,77 @@
         ],
         "responses": {
           "200": {
-            "description": "Respuesta correcta"
+            "description": "Success"
+          },
+          "400": {
+            "description": "RFC 7807 Problem Details (tenant-required, tenant-header-conflict, invalid-idempotency-key)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (unauthorized)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (tenant-suspended, tenant-mismatch, role-forbidden-purchase, role-forbidden)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (tenant-not-found, resource-not-found)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (validation-failed)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "503": {
-            "description": "Error RFC 7807"
+            "description": "RFC 7807 Problem Details (service-unavailable, lock-timeout)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -1493,6 +4442,571 @@
         "type": "apiKey",
         "in": "header",
         "name": "X-Internal-Service-Token"
+      }
+    },
+    "schemas": {
+      "ProblemDetails": {
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail"
+        ],
+        "description": "RFC 7807 Problem Details error payload. Multitenant & role error types include: tenant-required (400), tenant-header-conflict (400), tenant-not-found (404), tenant-suspended (403), tenant-mismatch (403), role-forbidden-purchase (403), and role-forbidden (403).",
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri",
+            "example": "https://ticketing.local/errors/role-forbidden-purchase"
+          },
+          "title": {
+            "type": "string",
+            "example": "Role Forbidden Purchase"
+          },
+          "status": {
+            "type": "integer",
+            "example": 403
+          },
+          "detail": {
+            "type": "string",
+            "example": "Accounts with role ADMIN or SUPER_ADMIN cannot purchase, reserve, or pay for tickets."
+          },
+          "instance": {
+            "type": "string",
+            "example": "/api/v1/bookings"
+          },
+          "correlation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "errors": {
+            "type": "object"
+          }
+        }
+      },
+      "Tenant": {
+        "type": "object",
+        "required": [
+          "id",
+          "slug",
+          "name",
+          "status",
+          "branding"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "example": "10000000-0000-4000-8000-000000000001"
+          },
+          "slug": {
+            "type": "string",
+            "example": "luna-live"
+          },
+          "name": {
+            "type": "string",
+            "example": "Luna Live Entertainment"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "SUSPENDED"
+            ]
+          },
+          "branding": {
+            "type": "object"
+          }
+        }
+      },
+      "AuthUser": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "email",
+          "role",
+          "tenant_id",
+          "tenant_slug"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "USER",
+              "ADMIN",
+              "SUPER_ADMIN"
+            ]
+          },
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "tenant_slug": {
+            "type": "string",
+            "nullable": true,
+            "example": "luna-live"
+          }
+        }
+      },
+      "AuthSession": {
+        "type": "object",
+        "required": [
+          "token",
+          "token_type",
+          "expires_in",
+          "user"
+        ],
+        "properties": {
+          "token": {
+            "type": "string"
+          },
+          "token_type": {
+            "type": "string",
+            "example": "Bearer"
+          },
+          "expires_in": {
+            "type": "integer",
+            "example": 3600
+          },
+          "user": {
+            "$ref": "#/components/schemas/AuthUser"
+          }
+        }
+      },
+      "Event": {
+        "type": "object",
+        "required": [
+          "id",
+          "tenant_id",
+          "organizer_id",
+          "title",
+          "category",
+          "venue_name",
+          "venue_address",
+          "starts_at",
+          "ends_at",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organizer_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "image_url": {
+            "type": "string",
+            "nullable": true
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "CONCERT",
+              "SPORTS",
+              "SHOW"
+            ]
+          },
+          "venue_name": {
+            "type": "string"
+          },
+          "venue_address": {
+            "type": "string"
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "PUBLISHED",
+              "CANCELLED",
+              "COMPLETED"
+            ]
+          },
+          "total_capacity": {
+            "type": "integer"
+          }
+        }
+      },
+      "Booking": {
+        "type": "object",
+        "required": [
+          "id",
+          "tenant_id",
+          "user_id",
+          "event_id",
+          "status",
+          "total_amount_cents",
+          "currency"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "event_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "CONFIRMED",
+              "CANCELLED",
+              "EXPIRED"
+            ]
+          },
+          "total_amount_cents": {
+            "type": "integer"
+          },
+          "currency": {
+            "type": "string",
+            "example": "USD"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "confirmed_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "cancelled_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "cancellation_reason": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "Ticket": {
+        "type": "object",
+        "required": [
+          "id",
+          "tenant_id",
+          "booking_id",
+          "ticket_code",
+          "event_id",
+          "status",
+          "qr_payload",
+          "issued_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "booking_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ticket_code": {
+            "type": "string",
+            "example": "TKT-2026-9F3A2C1B"
+          },
+          "event_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "section_name": {
+            "type": "string"
+          },
+          "row_label": {
+            "type": "string"
+          },
+          "seat_number": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ISSUED",
+              "VOIDED"
+            ]
+          },
+          "qr_payload": {
+            "type": "string",
+            "description": "6-segment HMAC-signed QR payload: tenant_id|ticket_code|event_id|seat_id|issued_at|hmac_sha256"
+          },
+          "issued_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Payment": {
+        "type": "object",
+        "required": [
+          "id",
+          "tenant_id",
+          "booking_id",
+          "user_id",
+          "amount_cents",
+          "currency",
+          "payment_method",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "booking_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount_cents": {
+            "type": "integer"
+          },
+          "currency": {
+            "type": "string",
+            "example": "USD"
+          },
+          "payment_method": {
+            "type": "string",
+            "enum": [
+              "SIMULATED_CARD",
+              "SIMULATED_WALLET",
+              "SIMULATED_TRANSFER"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "APPROVED",
+              "REJECTED"
+            ]
+          },
+          "provider_reference": {
+            "type": "string"
+          },
+          "failure_reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "processed_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        }
+      },
+      "AdminBookingSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "tenant_id",
+          "event_id",
+          "buyer",
+          "seats_summary",
+          "status",
+          "total_amount_cents",
+          "currency"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "event_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "buyer": {
+            "type": "object"
+          },
+          "seats_summary": {
+            "type": "object"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "CONFIRMED",
+              "CANCELLED",
+              "EXPIRED"
+            ]
+          },
+          "total_amount_cents": {
+            "type": "integer"
+          },
+          "currency": {
+            "type": "string",
+            "example": "USD"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AdminEventTicket": {
+        "type": "object",
+        "required": [
+          "id",
+          "tenant_id",
+          "ticket_code",
+          "status",
+          "issued_at",
+          "seat",
+          "booking"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ticket_code": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ISSUED",
+              "VOIDED"
+            ]
+          },
+          "issued_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "seat": {
+            "type": "object"
+          },
+          "booking": {
+            "type": "object"
+          }
+        }
+      },
+      "PlatformMetricsOverview": {
+        "type": "object",
+        "required": [
+          "generated_at",
+          "summary",
+          "tenants"
+        ],
+        "properties": {
+          "generated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "summary": {
+            "type": "object"
+          },
+          "tenants": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        }
+      },
+      "TenantMetricsDetail": {
+        "type": "object",
+        "required": [
+          "generated_at",
+          "tenant",
+          "events",
+          "seats",
+          "bookings",
+          "tickets",
+          "payments"
+        ],
+        "properties": {
+          "generated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "tenant": {
+            "$ref": "#/components/schemas/Tenant"
+          },
+          "events": {
+            "type": "object"
+          },
+          "seats": {
+            "type": "object"
+          },
+          "bookings": {
+            "type": "object"
+          },
+          "tickets": {
+            "type": "object"
+          },
+          "payments": {
+            "type": "object"
+          }
+        }
       }
     }
   }

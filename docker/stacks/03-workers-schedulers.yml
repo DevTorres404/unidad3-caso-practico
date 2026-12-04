@@ -32,6 +32,10 @@ services:
       DB_DATABASE: ${AVAILABILITY_DB_DATABASE:-availability_db}
       DB_USERNAME: ${AVAILABILITY_DB_USERNAME:-availability_user}
       DB_PASSWORD: ${AVAILABILITY_DB_PASSWORD:-availability_secret}
+      DB_APP_USERNAME: ${AVAILABILITY_DB_APP_USERNAME:-availability_app}
+      DB_APP_PASSWORD: ${AVAILABILITY_DB_APP_PASSWORD:-availability_app_secret}
+      DB_ADMIN_USERNAME: ${AVAILABILITY_DB_USERNAME:-availability_user}
+      DB_ADMIN_PASSWORD: ${AVAILABILITY_DB_PASSWORD:-availability_secret}
       REDIS_HOST: redis
       REDIS_PORT: 6379
       RABBITMQ_HOST: rabbitmq
@@ -62,6 +66,10 @@ services:
       DB_DATABASE: ${BOOKINGS_DB_DATABASE:-bookings_db}
       DB_USERNAME: ${BOOKINGS_DB_USERNAME:-bookings_user}
       DB_PASSWORD: ${BOOKINGS_DB_PASSWORD:-bookings_secret}
+      DB_APP_USERNAME: ${BOOKINGS_DB_APP_USERNAME:-bookings_app}
+      DB_APP_PASSWORD: ${BOOKINGS_DB_APP_PASSWORD:-bookings_app_secret}
+      DB_ADMIN_USERNAME: ${BOOKINGS_DB_USERNAME:-bookings_user}
+      DB_ADMIN_PASSWORD: ${BOOKINGS_DB_PASSWORD:-bookings_secret}
       REDIS_HOST: redis
       REDIS_PORT: 6379
       RABBITMQ_HOST: rabbitmq
@@ -91,6 +99,10 @@ services:
       DB_DATABASE: ${EVENTS_DB_DATABASE:-events_db}
       DB_USERNAME: ${EVENTS_DB_USERNAME:-events_user}
       DB_PASSWORD: ${EVENTS_DB_PASSWORD:-events_secret}
+      DB_APP_USERNAME: ${EVENTS_DB_APP_USERNAME:-events_app}
+      DB_APP_PASSWORD: ${EVENTS_DB_APP_PASSWORD:-events_app_secret}
+      DB_ADMIN_USERNAME: ${EVENTS_DB_USERNAME:-events_user}
+      DB_ADMIN_PASSWORD: ${EVENTS_DB_PASSWORD:-events_secret}
       REDIS_HOST: redis
       REDIS_PORT: 6379
       REDIS_PERSISTENT: "true"
@@ -123,6 +135,10 @@ services:
       DB_DATABASE: ${AVAILABILITY_DB_DATABASE:-availability_db}
       DB_USERNAME: ${AVAILABILITY_DB_USERNAME:-availability_user}
       DB_PASSWORD: ${AVAILABILITY_DB_PASSWORD:-availability_secret}
+      DB_APP_USERNAME: ${AVAILABILITY_DB_APP_USERNAME:-availability_app}
+      DB_APP_PASSWORD: ${AVAILABILITY_DB_APP_PASSWORD:-availability_app_secret}
+      DB_ADMIN_USERNAME: ${AVAILABILITY_DB_USERNAME:-availability_user}
+      DB_ADMIN_PASSWORD: ${AVAILABILITY_DB_PASSWORD:-availability_secret}
       REDIS_HOST: redis
       REDIS_PORT: 6379
       REDIS_PERSISTENT: "true"
@@ -155,6 +171,10 @@ services:
       DB_DATABASE: ${BOOKINGS_DB_DATABASE:-bookings_db}
       DB_USERNAME: ${BOOKINGS_DB_USERNAME:-bookings_user}
       DB_PASSWORD: ${BOOKINGS_DB_PASSWORD:-bookings_secret}
+      DB_APP_USERNAME: ${BOOKINGS_DB_APP_USERNAME:-bookings_app}
+      DB_APP_PASSWORD: ${BOOKINGS_DB_APP_PASSWORD:-bookings_app_secret}
+      DB_ADMIN_USERNAME: ${BOOKINGS_DB_USERNAME:-bookings_user}
+      DB_ADMIN_PASSWORD: ${BOOKINGS_DB_PASSWORD:-bookings_secret}
       REDIS_HOST: redis
       REDIS_PORT: 6379
       REDIS_PERSISTENT: "true"
@@ -191,6 +211,10 @@ services:
       DB_DATABASE: ${PAYMENTS_DB_DATABASE:-payments_db}
       DB_USERNAME: ${PAYMENTS_DB_USERNAME:-payments_user}
       DB_PASSWORD: ${PAYMENTS_DB_PASSWORD:-payments_secret}
+      DB_APP_USERNAME: ${PAYMENTS_DB_APP_USERNAME:-payments_app}
+      DB_APP_PASSWORD: ${PAYMENTS_DB_APP_PASSWORD:-payments_app_secret}
+      DB_ADMIN_USERNAME: ${PAYMENTS_DB_USERNAME:-payments_user}
+      DB_ADMIN_PASSWORD: ${PAYMENTS_DB_PASSWORD:-payments_secret}
       REDIS_HOST: redis
       REDIS_PORT: 6379
       REDIS_PERSISTENT: "true"

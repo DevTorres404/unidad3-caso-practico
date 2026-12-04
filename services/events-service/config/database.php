@@ -86,12 +86,12 @@ return [
 
         'pgsql' => [
             'driver' => 'pgsql',
-            'url' => env('DB_URL'),
+            'url' => env('DB_URL') ?: null,
             'host' => env('DB_HOST', '127.0.0.1'),
             'port' => env('DB_PORT', '5432'),
             'database' => env('DB_DATABASE', 'laravel'),
             'username' => env('DB_APP_USERNAME') ?: env('DB_USERNAME', 'root'),
-            'password' => env('DB_APP_USERNAME') ? env('DB_APP_PASSWORD', '') : env('DB_PASSWORD', ''),
+            'password' => env('DB_APP_USERNAME') ? (env('DB_APP_PASSWORD') ?? '') : env('DB_PASSWORD', ''),
             'charset' => env('DB_CHARSET', 'utf8'),
             'prefix' => '',
             'prefix_indexes' => true,
@@ -101,12 +101,12 @@ return [
 
         'pgsql_admin' => [
             'driver' => 'pgsql',
-            'url' => env('DB_ADMIN_URL', env('DB_URL')),
-            'host' => env('DB_ADMIN_HOST', env('DB_HOST', '127.0.0.1')),
-            'port' => env('DB_ADMIN_PORT', env('DB_PORT', '5432')),
-            'database' => env('DB_ADMIN_DATABASE', env('DB_DATABASE', 'laravel')),
+            'url' => (env('DB_ADMIN_URL') ?: env('DB_URL')) ?: null,
+            'host' => env('DB_ADMIN_HOST') ?: env('DB_HOST', '127.0.0.1'),
+            'port' => env('DB_ADMIN_PORT') ?: env('DB_PORT', '5432'),
+            'database' => env('DB_ADMIN_DATABASE') ?: env('DB_DATABASE', 'laravel'),
             'username' => env('DB_ADMIN_USERNAME') ?: env('DB_USERNAME', 'root'),
-            'password' => env('DB_ADMIN_USERNAME') ? env('DB_ADMIN_PASSWORD', '') : env('DB_PASSWORD', ''),
+            'password' => env('DB_ADMIN_USERNAME') ? (env('DB_ADMIN_PASSWORD') ?? '') : env('DB_PASSWORD', ''),
             'charset' => env('DB_CHARSET', 'utf8'),
             'prefix' => '',
             'prefix_indexes' => true,

@@ -14,5 +14,12 @@ class DatabaseSeeder extends Seeder
         $auth = app(AuthService::class);
 
         $auth->seedDefaultUsers($tenants);
+
+        $seededSlugs = array_map(
+            static fn (array $tenant): string => (string) ($tenant['slug'] ?? ''),
+            $tenants->all(),
+        );
+
+        $this->command?->info('Seeded API Gateway tenants and default users: '.implode(', ', array_filter($seededSlugs)));
     }
 }
