@@ -30,13 +30,16 @@ import { EventSoldTicketsTab } from "./event-sold-tickets";
 const coverPresets = [
   { label: "Rock Sinfónico", url: "/images/events/rock-sinfonico.jpg" },
   { label: "Festival Electrónico", url: "/images/events/electro-pulse.jpg" },
+  { label: "Festival Indie Latino", url: "/images/events/noche-indie-latina.jpg" },
+  { label: "Gala Ópera & Ballet", url: "/images/events/gala-opera-sinfonica.jpg" },
   { label: "Fútbol Estadio", url: "/images/events/copa-continental.jpg" },
-  {
-    label: "Baloncesto Arena",
-    url: "/images/events/gran-premio-baloncesto.jpg",
-  },
+  { label: "Tenis Nocturno", url: "/images/events/abierto-tenis-nocturno.jpg" },
+  { label: "Baloncesto Arena", url: "/images/events/gran-premio-baloncesto.jpg" },
+  { label: "Fight Night / MMA", url: "/images/events/noche-artes-marciales.jpg" },
+  { label: "Drift & Motores", url: "/images/events/circuito-automovilismo.jpg" },
   { label: "Teatro / Circo", url: "/images/events/circo-solis.jpg" },
   { label: "Stand-Up / Comedia", url: "/images/events/standup-comedia.jpg" },
+  { label: "Club Stand-Up", url: "/images/events/festival-comedia-standup.jpg" },
 ];
 
 export function EventEditor() {
