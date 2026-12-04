@@ -21,21 +21,26 @@ class TicketGeneratorService
             throw new \App\Exceptions\DomainException('Solo se emiten entradas para reservas confirmadas.', 409);
         }
         $booking->loadMissing('items');
+        $tenantId = strtolower(trim((string) $booking->tenant_id));
         $issuedAt = now()->utc();
         $secret = (string) config('services_internal.ticket_signing_secret');
 
         foreach ($booking->items as $item) {
-            $existing = Ticket::query()->where('booking_item_id', $item->id)->first();
+            $existing = Ticket::query()
+                ->where('tenant_id', $tenantId)
+                ->where('booking_item_id', $item->id)
+                ->first();
             if ($existing !== null) {
                 continue;
             }
 
             $code = sprintf('TKT-%s-%s', $issuedAt->format('Y'), strtoupper(Str::random(8)));
-            $rawData = implode('|', [$code, $booking->event_id, $item->seat_id, $issuedAt->toIso8601String()]);
+            $rawData = implode('|', [$tenantId, $code, $booking->event_id, $item->seat_id, $issuedAt->toIso8601String()]);
             $hmac = hash_hmac('sha256', $rawData, $secret);
             $qrPayload = "{$rawData}|{$hmac}";
 
             Ticket::query()->create([
+                'tenant_id' => $tenantId,
                 'booking_id' => $booking->id,
                 'booking_item_id' => $item->id,
                 'event_id' => $booking->event_id,
@@ -54,10 +59,19 @@ class TicketGeneratorService
         return $booking->tickets()->orderBy('row_label')->orderBy('seat_number')->get();
     }
 
-    public static function verifyQrPayloadSignature(string $qrPayload): bool
+    public static function verifyQrPayloadSignature(string $qrPayload, string $expectedTenantId): bool
     {
         $parts = explode('|', $qrPayload);
-        if (count($parts) !== 5) {
+        if (count($parts) !== 6) {
+            return false;
+        }
+
+        $normalizedExpectedTenant = strtolower(trim($expectedTenantId));
+        if ($normalizedExpectedTenant === '' || ! Str::isUuid($normalizedExpectedTenant)) {
+            return false;
+        }
+
+        if (! hash_equals($normalizedExpectedTenant, strtolower($parts[0]))) {
             return false;
         }
 

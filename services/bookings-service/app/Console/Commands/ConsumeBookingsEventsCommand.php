@@ -62,7 +62,7 @@ class ConsumeBookingsEventsCommand extends Command
             $outboxRelay->dispatchPending(50);
 
             if (time() - $lastExpireCheck >= 30) {
-                $expired = $bookingService->expireOverdueBookings(100);
+                $expired = $bookingService->expireOverdueBookingsAcrossTenants(100);
                 if ($expired > 0) {
                     $this->info("Expired {$expired} overdue bookings.");
                     $outboxRelay->dispatchPending(100);

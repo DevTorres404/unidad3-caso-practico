@@ -223,7 +223,10 @@ class EventService
      */
     public function completePastEvents(): int
     {
+        $tenantId = $this->tenantContext->idOrFail();
+
         $updatedCount = Event::query()
+            ->where('tenant_id', $tenantId)
             ->where('status', EventStatus::PUBLISHED->value)
             ->where('ends_at', '<', now()->utc())
             ->update([
@@ -232,7 +235,7 @@ class EventService
             ]);
 
         if ($updatedCount > 0) {
-            $this->invalidateCatalogCache();
+            $this->invalidateCatalogCache($tenantId);
         }
 
         return $updatedCount;
@@ -353,7 +356,10 @@ class EventService
      */
     public function recordSeatsInitializedOutbox(Event $event, Collection $sections, ?string $correlationId = null): OutboxMessage
     {
+        $tenantId = $event->tenant_id ?: $this->tenantContext->idOrFail();
+
         return OutboxMessage::query()->create([
+            'tenant_id' => $tenantId,
             'message_id' => (string) Str::uuid(),
             'event_type' => 'event.seats.initialized',
             'routing_key' => 'event.seats.initialized',
@@ -377,7 +383,10 @@ class EventService
 
     private function recordEventCancelledOutbox(Event $event, string $reason, ?string $correlationId = null): OutboxMessage
     {
+        $tenantId = $event->tenant_id ?: $this->tenantContext->idOrFail();
+
         return OutboxMessage::query()->create([
+            'tenant_id' => $tenantId,
             'message_id' => (string) Str::uuid(),
             'event_type' => 'event.cancelled',
             'routing_key' => 'event.cancelled',

@@ -90,7 +90,7 @@ class BookingService
                     'seat_ids' => $seatIds,
                     'total_amount_cents' => $totalAmountCents,
                     'expires_at' => $expiresAt->toIso8601String(),
-                ], $correlationId);
+                ], $correlationId, $tenantId);
 
                 return $booking->load('items');
             });
@@ -168,7 +168,7 @@ class BookingService
                 'seat_ids' => $booking->items->pluck('seat_id')->values()->all(),
                 'reason' => CancellationReason::USER_CANCELLED->value,
                 'cancelled_at' => $now->toIso8601String(),
-            ], $correlationId);
+            ], $correlationId, $tenantId);
 
             return $booking->fresh('items');
         });
@@ -180,8 +180,15 @@ class BookingService
      */
     public function handlePaymentApproved(string $bookingId, ?string $correlationId = null): void
     {
+        $tenantId = $this->tenantContext->idOrFail();
+
         /** @var Booking|null $booking */
-        $booking = Booking::query()->with('items')->where('id', $bookingId)->lockForUpdate()->first();
+        $booking = Booking::query()
+            ->with('items')
+            ->where('tenant_id', $tenantId)
+            ->where('id', $bookingId)
+            ->lockForUpdate()
+            ->first();
         if ($booking === null) {
             return;
         }
@@ -198,6 +205,7 @@ class BookingService
         if ($booking->status !== BookingStatus::PENDING || $booking->expires_at->lessThanOrEqualTo($now)) {
             // REQ-BKG-07: Expired or cancelled booking cannot be confirmed -> record simulated compensation
             CompensationRecord::query()->create([
+                'tenant_id' => $tenantId,
                 'booking_id' => $booking->id,
                 'reason' => $booking->status === BookingStatus::EXPIRED ? 'LATE_PAYMENT_EXPIRED' : 'LATE_PAYMENT_CANCELLED',
                 'amount_cents' => $booking->total_amount_cents,
@@ -228,6 +236,7 @@ class BookingService
             $booking->items()->update(['is_active' => false]);
 
             CompensationRecord::query()->create([
+                'tenant_id' => $tenantId,
                 'booking_id' => $booking->id,
                 'reason' => CancellationReason::SEAT_CONFIRMATION_FAILED->value,
                 'amount_cents' => $booking->total_amount_cents,
@@ -240,7 +249,7 @@ class BookingService
                 'seat_ids' => $seatIds,
                 'reason' => CancellationReason::SEAT_CONFIRMATION_FAILED->value,
                 'cancelled_at' => $now->toIso8601String(),
-            ], $correlationId);
+            ], $correlationId, $tenantId);
 
             return;
         }
@@ -258,7 +267,7 @@ class BookingService
             'user_id' => $booking->user_id,
             'seat_ids' => $seatIds,
             'confirmed_at' => $now->toIso8601String(),
-        ], $correlationId);
+        ], $correlationId, $tenantId);
 
         $this->recordOutbox('ticket.issued', [
             'booking_id' => $booking->id,
@@ -266,7 +275,7 @@ class BookingService
             'user_id' => $booking->user_id,
             'ticket_codes' => $tickets->pluck('ticket_code')->values()->all(),
             'issued_at' => $now->toIso8601String(),
-        ], $correlationId);
+        ], $correlationId, $tenantId);
     }
 
     /**
@@ -274,8 +283,15 @@ class BookingService
      */
     public function handlePaymentRejected(string $bookingId, ?string $correlationId = null): void
     {
+        $tenantId = $this->tenantContext->idOrFail();
+
         /** @var Booking|null $booking */
-        $booking = Booking::query()->with('items')->where('id', $bookingId)->lockForUpdate()->first();
+        $booking = Booking::query()
+            ->with('items')
+            ->where('tenant_id', $tenantId)
+            ->where('id', $bookingId)
+            ->lockForUpdate()
+            ->first();
         if ($booking === null || $booking->status !== BookingStatus::PENDING) {
             return;
         }
@@ -293,7 +309,7 @@ class BookingService
             'seat_ids' => $booking->items->pluck('seat_id')->values()->all(),
             'reason' => CancellationReason::PAYMENT_REJECTED->value,
             'cancelled_at' => $now->toIso8601String(),
-        ], $correlationId);
+        ], $correlationId, $tenantId);
     }
 
     /**
@@ -301,11 +317,13 @@ class BookingService
      */
     public function handleEventCancelled(string $eventId, ?string $correlationId = null): void
     {
+        $tenantId = $this->tenantContext->idOrFail();
         $now = now()->utc();
 
         /** @var Collection<int, Booking> $bookings */
         $bookings = Booking::query()
             ->with('items')
+            ->where('tenant_id', $tenantId)
             ->where('event_id', $eventId)
             ->whereIn('status', [BookingStatus::PENDING->value, BookingStatus::CONFIRMED->value])
             ->orderBy('id')
@@ -323,6 +341,7 @@ class BookingService
 
             if ($wasConfirmed) {
                 CompensationRecord::query()->create([
+                    'tenant_id' => $tenantId,
                     'booking_id' => $booking->id,
                     'reason' => CancellationReason::EVENT_CANCELLED->value,
                     'amount_cents' => $booking->total_amount_cents,
@@ -336,26 +355,30 @@ class BookingService
                 'seat_ids' => $booking->items->pluck('seat_id')->values()->all(),
                 'reason' => CancellationReason::EVENT_CANCELLED->value,
                 'cancelled_at' => $now->toIso8601String(),
-            ], $correlationId);
+            ], $correlationId, $tenantId);
         }
 
         // Void all ISSUED tickets for the cancelled event
         Ticket::query()
+            ->where('tenant_id', $tenantId)
             ->where('event_id', $eventId)
             ->where('status', TicketStatus::ISSUED->value)
             ->update(['status' => TicketStatus::VOIDED->value]);
     }
 
     /**
-     * Expire overdue PENDING bookings using FOR UPDATE SKIP LOCKED LIMIT 100 (REQ-BKG-05).
+     * Expire overdue PENDING bookings for the active tenant using FOR UPDATE SKIP LOCKED LIMIT 100 (REQ-BKG-05).
      */
     public function expireOverdueBookings(int $limit = 100): int
     {
-        return DB::transaction(function () use ($limit): int {
+        $tenantId = $this->tenantContext->idOrFail();
+
+        return DB::transaction(function () use ($tenantId, $limit): int {
             $now = now()->utc();
 
             $query = Booking::query()
                 ->with('items')
+                ->where('tenant_id', $tenantId)
                 ->where('status', BookingStatus::PENDING->value)
                 ->where('expires_at', '<=', $now)
                 ->orderBy('expires_at')
@@ -382,7 +405,7 @@ class BookingService
                     'event_id' => $booking->event_id,
                     'seat_ids' => $booking->items->pluck('seat_id')->values()->all(),
                     'expired_at' => $now->toIso8601String(),
-                ]);
+                ], null, $tenantId);
             }
 
             return $bookings->count();
@@ -390,11 +413,46 @@ class BookingService
     }
 
     /**
+     * Discover tenants with overdue PENDING bookings and expire each inside its own TenantContext/RLS transaction.
+     */
+    public function expireOverdueBookingsAcrossTenants(int $limit = 100): int
+    {
+        $tenantIds = DB::connection()->getDriverName() === 'pgsql'
+            ? array_map(
+                static fn (object $row): string => strtolower((string) $row->tenant_id),
+                DB::select('SELECT tenant_id FROM public.list_expirable_booking_tenants()'),
+            )
+            : DB::table('bookings')
+                ->where('status', BookingStatus::PENDING->value)
+                ->where('expires_at', '<=', now()->utc())
+                ->distinct()
+                ->pluck('tenant_id')
+                ->map(static fn ($id): string => strtolower((string) $id))
+                ->all();
+
+        $totalExpired = 0;
+
+        foreach ($tenantIds as $tenantId) {
+            $totalExpired += $this->tenantContext->runAs(
+                $tenantId,
+                fn (): int => $this->expireOverdueBookings($limit),
+            );
+        }
+
+        return $totalExpired;
+    }
+
+    /**
      * @param  array<string, mixed>  $payload
      */
-    private function recordOutbox(string $routingKey, array $payload, ?string $correlationId = null): OutboxMessage
-    {
+    private function recordOutbox(
+        string $routingKey,
+        array $payload,
+        ?string $correlationId = null,
+        ?string $tenantId = null,
+    ): OutboxMessage {
         return OutboxMessage::query()->create([
+            'tenant_id' => $tenantId ?? $this->tenantContext->idOrFail(),
             'message_id' => (string) Str::uuid(),
             'event_type' => $routingKey,
             'routing_key' => $routingKey,

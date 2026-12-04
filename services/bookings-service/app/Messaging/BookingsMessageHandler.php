@@ -4,6 +4,7 @@ namespace App\Messaging;
 
 use App\Messaging\Middleware\RabbitMqDeduplicationMiddleware;
 use App\Messaging\Middleware\RetryAndDlqMiddleware;
+use App\Messaging\Middleware\TenantConsumerContextMiddleware;
 use App\Messaging\Middleware\ValidateEventEnvelopeMiddleware;
 use App\Services\BookingService;
 use Illuminate\Support\Facades\Log;
@@ -12,20 +13,25 @@ class BookingsMessageHandler
 {
     public function __construct(
         private readonly ValidateEventEnvelopeMiddleware $validateMiddleware,
+        private readonly TenantConsumerContextMiddleware $tenantContextMiddleware,
         private readonly RabbitMqDeduplicationMiddleware $deduplicationMiddleware,
         private readonly RetryAndDlqMiddleware $retryAndDlqMiddleware,
         private readonly BookingService $bookingService,
     ) {}
 
     /**
+     * Full consumer pipeline: RetryAndDlq -> ValidateEventEnvelope -> TenantConsumerContext -> RabbitMqDeduplication -> handler.
+     *
      * @param  list<int>|null  $backoffSeconds
      */
     public function processRawMessage(string $rawBody, string $routingKey, ?array $backoffSeconds = null): string
     {
         return $this->retryAndDlqMiddleware->handle(function () use ($rawBody, $routingKey): void {
             $this->validateMiddleware->handle($rawBody, $routingKey, function (array $envelope): void {
-                $this->deduplicationMiddleware->handle($envelope, function (array $validatedEnvelope): void {
-                    $this->dispatchDomainEvent($validatedEnvelope);
+                $this->tenantContextMiddleware->handle($envelope, function (array $scopedEnvelope): void {
+                    $this->deduplicationMiddleware->handle($scopedEnvelope, function (array $validatedEnvelope): void {
+                        $this->dispatchDomainEvent($validatedEnvelope);
+                    });
                 });
             });
         }, $routingKey, $backoffSeconds);
@@ -65,6 +71,7 @@ class BookingsMessageHandler
 
             default:
                 Log::info('Ignored unhandled routing key in bookings consumer', [
+                    'tenant_id' => $envelope['tenant_id'],
                     'event_type' => $eventType,
                     'correlation_id' => $correlationId,
                 ]);

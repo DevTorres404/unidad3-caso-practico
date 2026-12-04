@@ -42,6 +42,7 @@ class OutboxMessage extends Model
     {
         return [
             'message_id' => $this->message_id,
+            'tenant_id' => $this->tenant_id,
             'event_type' => $this->event_type,
             'occurred_at' => $this->created_at->utc()->toIso8601String(),
             'correlation_id' => $this->correlation_id,

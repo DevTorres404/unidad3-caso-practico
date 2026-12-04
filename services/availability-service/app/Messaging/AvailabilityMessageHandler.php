@@ -4,6 +4,7 @@ namespace App\Messaging;
 
 use App\Messaging\Middleware\RabbitMqDeduplicationMiddleware;
 use App\Messaging\Middleware\RetryAndDlqMiddleware;
+use App\Messaging\Middleware\TenantConsumerContextMiddleware;
 use App\Messaging\Middleware\ValidateEventEnvelopeMiddleware;
 use App\Services\SeatAvailabilityService;
 use Illuminate\Support\Facades\Log;
@@ -12,13 +13,14 @@ class AvailabilityMessageHandler
 {
     public function __construct(
         private readonly ValidateEventEnvelopeMiddleware $validateMiddleware,
+        private readonly TenantConsumerContextMiddleware $tenantContextMiddleware,
         private readonly RabbitMqDeduplicationMiddleware $deduplicationMiddleware,
         private readonly RetryAndDlqMiddleware $retryAndDlqMiddleware,
         private readonly SeatAvailabilityService $availabilityService,
     ) {}
 
     /**
-     * Full consumer pipeline: ValidateEventEnvelope -> RabbitMqDeduplication -> handler -> RetryAndDlq.
+     * Full consumer pipeline: RetryAndDlq -> ValidateEventEnvelope -> TenantConsumerContext -> RabbitMqDeduplication -> handler.
      *
      * @param  list<int>|null  $backoffSeconds
      */
@@ -26,8 +28,10 @@ class AvailabilityMessageHandler
     {
         return $this->retryAndDlqMiddleware->handle(function () use ($rawBody, $routingKey): void {
             $this->validateMiddleware->handle($rawBody, $routingKey, function (array $envelope): void {
-                $this->deduplicationMiddleware->handle($envelope, function (array $validatedEnvelope): void {
-                    $this->dispatchDomainEvent($validatedEnvelope);
+                $this->tenantContextMiddleware->handle($envelope, function (array $scopedEnvelope): void {
+                    $this->deduplicationMiddleware->handle($scopedEnvelope, function (array $validatedEnvelope): void {
+                        $this->dispatchDomainEvent($validatedEnvelope);
+                    });
                 });
             });
         }, $routingKey, $backoffSeconds);
@@ -53,6 +57,7 @@ class AvailabilityMessageHandler
                     $payload['sections'],
                 );
                 Log::info('Initialized seats from event.seats.initialized', [
+                    'tenant_id' => $envelope['tenant_id'],
                     'event_id' => $payload['event_id'],
                     'inserted_seats' => $inserted,
                     'correlation_id' => $correlationId,
@@ -65,6 +70,7 @@ class AvailabilityMessageHandler
                 }
                 $affected = $this->availabilityService->markEventCancelled((string) $payload['event_id']);
                 Log::info('Marked event cancelled in availability_db', [
+                    'tenant_id' => $envelope['tenant_id'],
                     'event_id' => $payload['event_id'],
                     'affected_seats' => $affected,
                     'correlation_id' => $correlationId,
@@ -94,6 +100,7 @@ class AvailabilityMessageHandler
 
             default:
                 Log::info('Ignored unhandled routing key in availability consumer', [
+                    'tenant_id' => $envelope['tenant_id'],
                     'event_type' => $eventType,
                     'correlation_id' => $correlationId,
                 ]);

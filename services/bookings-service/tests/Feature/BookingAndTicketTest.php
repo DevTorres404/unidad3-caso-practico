@@ -214,7 +214,10 @@ class BookingAndTicketTest extends TestCase
             ->assertJsonCount(2, 'tickets');
 
         $firstTicket = $ticketsRes->json('tickets.0');
-        $this->assertTrue(TicketGeneratorService::verifyQrPayloadSignature($firstTicket['qr_payload']));
+        $this->assertTrue(TicketGeneratorService::verifyQrPayloadSignature(
+            $firstTicket['qr_payload'],
+            (string) ($firstTicket['tenant_id'] ?? ''),
+        ));
         $this->assertStringStartsWith('data:image/svg+xml;base64,', $firstTicket['qr_svg_data_uri']);
 
         $this->withHeaders(['X-User-Id' => $userId])

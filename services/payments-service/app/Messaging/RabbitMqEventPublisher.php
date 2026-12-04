@@ -50,12 +50,14 @@ class RabbitMqEventPublisher implements EventPublisherInterface
             $channel->wait_for_pending_acks(5.0);
 
             Log::info('Published outbox event from payments-service with confirm', [
+                'tenant_id' => $envelope['tenant_id'] ?? null,
                 'routing_key' => $routingKey,
                 'message_id' => $envelope['message_id'] ?? null,
                 'correlation_id' => $envelope['correlation_id'] ?? null,
             ]);
         } catch (Throwable $e) {
             Log::error('Failed to publish outbox event from payments-service', [
+                'tenant_id' => $envelope['tenant_id'] ?? null,
                 'routing_key' => $routingKey,
                 'message_id' => $envelope['message_id'] ?? null,
                 'error' => $e->getMessage(),
