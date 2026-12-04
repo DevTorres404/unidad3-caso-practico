@@ -6,23 +6,42 @@ import { Printer, ArrowLeft, CheckCircle2 } from "lucide-react";
 import { useResource } from "@/lib/hooks";
 import type { Booking, Envelope, Ticket, TicketEvent } from "@/lib/models";
 import { dateTime } from "@/lib/rules";
+import { tenantPath } from "@/lib/tenant";
+import { useTenant } from "@/components/tenant-provider";
 import { Empty, ErrorPanel, Loading } from "@/components/feedback";
 import { Button } from "@/components/ui/button";
+
 export function Tickets() {
   const { id } = useParams<{ id: string }>();
-  const booking = useResource<Envelope<Booking>>(`/bookings/${id}`, true);
+  const { tenantSlug } = useTenant();
+  const booking = useResource<Envelope<Booking>>(`/bookings/${id}`, true, 0, {
+    tenantSlug,
+  });
   const item = booking.data?.data;
   const tickets = useResource<{ booking_id: string; tickets: Ticket[] }>(
     item?.status === "CONFIRMED" ? `/bookings/${id}/tickets` : null,
     true,
+    0,
+    { tenantSlug },
   );
   const event = useResource<Envelope<TicketEvent>>(
     item ? `/events/${item.event_id}` : null,
+    false,
+    0,
+    { tenantSlug },
   );
+
+  const bookingsHref = tenantSlug
+    ? tenantPath(tenantSlug, "reservas")
+    : "/mis-reservas";
+  const bookingDetailHref = tenantSlug
+    ? tenantPath(tenantSlug, `reservas/${id}`)
+    : `/reservas/${id}`;
+
   if (booking.loading) return <Loading />;
   return (
     <main className="container page-section">
-      <Link className="back-link" href="/mis-reservas">
+      <Link className="back-link" href={bookingsHref}>
         <ArrowLeft size={16} />
         Mis reservas
       </Link>
@@ -51,7 +70,7 @@ export function Tickets() {
       />
       {item && item.status !== "CONFIRMED" && (
         <Empty title="Esta reserva todavía no tiene entradas disponibles">
-          <Link href={`/reservas/${id}`}>Ver estado de la reserva</Link>
+          <Link href={bookingDetailHref}>Ver estado de la reserva</Link>
         </Empty>
       )}
       {tickets.loading && <Loading text="Preparando tus entradas…" />}

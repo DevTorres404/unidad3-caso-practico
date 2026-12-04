@@ -14,10 +14,14 @@ import { api, ApiError } from "@/lib/api";
 import type { User } from "@/lib/models";
 import { saveSession } from "@/lib/session";
 import { safeReturnPath } from "@/lib/rules";
+import { demoAccountsForTenant, tenantPath } from "@/lib/tenant";
+import { useTenant } from "@/components/tenant-provider";
 import { Button } from "@/components/ui/button";
 import { ErrorPanel } from "@/components/feedback";
 import { AuthFrame } from "./auth-frame";
+
 export function Login() {
+  const { tenantSlug, tenant } = useTenant();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -27,9 +31,16 @@ export function Login() {
   const router = useRouter();
   const params = useSearchParams();
   const nextParam = params.get("next");
-  const registerHref = nextParam
-    ? `/registro?next=${encodeURIComponent(nextParam)}`
+
+  const registerBase = tenantSlug
+    ? tenantPath(tenantSlug, "registro")
     : "/registro";
+  const registerHref = nextParam
+    ? `${registerBase}?next=${encodeURIComponent(nextParam)}`
+    : registerBase;
+
+  const demoAccounts = tenantSlug ? demoAccountsForTenant(tenantSlug) : [];
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (submitting.current) return;
@@ -41,13 +52,21 @@ export function Login() {
         token: string;
         user: User;
         expires_in: number;
-      }>("/auth/login", { method: "POST", body: { email, password } });
-      saveSession({
-        token: result.token,
-        user: result.user,
-        expiresAt: Date.now() + result.expires_in * 1000,
+      }>("/auth/login", {
+        method: "POST",
+        tenantSlug,
+        body: { email, password },
       });
-      router.replace(safeReturnPath(params.get("next"), result.user.role));
+      const targetSlug = result.user.tenant_slug ?? tenantSlug;
+      saveSession(
+        {
+          token: result.token,
+          user: result.user,
+          expiresAt: Date.now() + result.expires_in * 1000,
+        },
+        targetSlug,
+      );
+      router.replace(safeReturnPath(nextParam, result.user.role, targetSlug));
     } catch (error) {
       setError(
         error instanceof ApiError && error.status === 401
@@ -59,6 +78,7 @@ export function Login() {
       submitting.current = false;
     }
   }
+
   return (
     <AuthFrame
       eyebrow="TU LUGAR ESTÁ AQUÍ"
@@ -69,7 +89,11 @@ export function Login() {
           volver a verte.
         </>
       }
-      intro="Inicia sesión y sigue donde empieza tu próximo gran momento."
+      intro={
+        tenant?.name
+          ? `Inicia sesión en ${tenant.name} para continuar.`
+          : "Inicia sesión y sigue donde empieza tu próximo gran momento."
+      }
     >
       <form onSubmit={submit} className="auth-login-form" aria-busy={busy}>
         <div className="auth-field">
@@ -124,7 +148,7 @@ export function Login() {
           size="lg"
           disabled={busy}
         >
-          {busy ? "Ingresando." : "Iniciar sesión"}
+          {busy ? "Ingresando…" : "Iniciar sesión"}
           {busy ? (
             <LoaderCircle
               size={18}
@@ -136,6 +160,32 @@ export function Login() {
           )}
         </Button>
       </form>
+
+      {demoAccounts.length > 0 && (
+        <div className="demo-credentials-box">
+          <p className="small muted">
+            Cuentas de demostración para <strong>{tenant?.name || tenantSlug}</strong>{" "}
+            (contraseña: <code>password</code>):
+          </p>
+          <div className="demo-credentials-list">
+            {demoAccounts.map((account) => (
+              <button
+                key={account.email}
+                type="button"
+                className="demo-credential-chip"
+                onClick={() => {
+                  setEmail(account.email);
+                  setPassword(account.password);
+                  setError(undefined);
+                }}
+              >
+                <span>{account.label}</span>
+                <code>{account.email}</code>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="auth-divider">
         <span />

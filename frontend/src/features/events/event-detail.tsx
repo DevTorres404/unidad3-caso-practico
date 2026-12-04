@@ -12,7 +12,12 @@ import {
 } from "lucide-react";
 import { useResource, useSession } from "@/lib/hooks";
 import { api, ApiError } from "@/lib/api";
-import { bookingIntent, intentStorage } from "@/lib/intents";
+import {
+  bookingIntent,
+  bookingIntentKey,
+  intentStorage,
+} from "@/lib/intents";
+import { tenantPath } from "@/lib/tenant";
 import type {
   Availability,
   Booking,
@@ -29,25 +34,33 @@ import {
   reconcileSelection,
   selectionTotal,
 } from "@/lib/rules";
+import { useTenant } from "@/components/tenant-provider";
 import { EventArtwork } from "@/components/event-card";
 import { Empty, ErrorPanel, Loading } from "@/components/feedback";
 import { SeatMap } from "@/components/seat-map";
 import { Button } from "@/components/ui/button";
+
 export function EventDetail() {
   const { id } = useParams<{ id: string }>();
   return <Detail key={id} id={id} />;
 }
+
 function Detail({ id }: { id: string }) {
-  const event = useResource<Envelope<TicketEvent>>(`/events/${id}`);
+  const { tenantSlug } = useTenant();
+  const event = useResource<Envelope<TicketEvent>>(`/events/${id}`, false, 0, {
+    tenantSlug,
+  });
   const inventory = useResource<Envelope<Seat[]>>(
     `/events/${id}/seats`,
     false,
     15000,
+    { tenantSlug },
   );
   const summary = useResource<Envelope<Availability>>(
     `/events/${id}/availability/summary`,
     false,
     15000,
+    { tenantSlug },
   );
   const [selection, setSelection] = useState<{
     inventory?: Seat[];
@@ -57,49 +70,77 @@ function Detail({ id }: { id: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
   const inFlight = useRef(false);
-  const session = useSession();
+  const session = useSession(tenantSlug);
   const router = useRouter();
   const search = useSearchParams();
   const seats = inventory.data?.data;
   const item = event.data?.data;
+
   if (seats && selection.inventory !== seats)
     setSelection({
       inventory: seats,
       ids: reconcileSelection(selection.ids, seats),
     });
+
   const selected = selection.ids;
   const validSelection = reconcileSelection(selected, seats ?? []);
   const currentSection = section || item?.sections?.[0]?.id;
   const sectionSeats =
     seats?.filter((seat) => seat.section_id === currentSection) ?? [];
+
+  const catalogHref = tenantSlug ? tenantPath(tenantSlug) : "/";
+  const detailHref = tenantSlug
+    ? tenantPath(tenantSlug, `eventos/${id}`)
+    : `/eventos/${id}`;
+  const loginHref = tenantSlug
+    ? tenantPath(tenantSlug, `ingresar?next=${encodeURIComponent(detailHref)}`)
+    : `/ingresar?next=${encodeURIComponent(detailHref)}`;
+  const isPrivilegedRole =
+    session?.user.role === "ADMIN" || session?.user.role === "SUPER_ADMIN";
+
   function toggle(seat: Seat) {
-    if (!eligible(seat)) return;
+    if (!eligible(seat) || isPrivilegedRole) return;
     setError(undefined);
     if (validSelection.includes(seat.id))
       setSelection({
         inventory: seats,
-        ids: validSelection.filter((id) => id !== seat.id),
+        ids: validSelection.filter((sid) => sid !== seat.id),
       });
     else if (validSelection.length < MAX_SEATS)
       setSelection({ inventory: seats, ids: [...validSelection, seat.id] });
     else
       setError(`Puedes seleccionar hasta ${MAX_SEATS} asientos por reserva.`);
   }
+
   async function reserve() {
-    if (inFlight.current || !session || !validSelection.length) return;
+    if (inFlight.current || !session || !validSelection.length || isPrivilegedRole)
+      return;
+    const scopeTenant = session.user.tenant_slug ?? tenantSlug ?? "default";
     inFlight.current = true;
     setBusy(true);
     setError(undefined);
-    const intent = bookingIntent(session.user.id, id, validSelection);
+    const intent = bookingIntent(
+      scopeTenant,
+      session.user.id,
+      id,
+      validSelection,
+    );
     try {
       const result = await api<Envelope<Booking>>("/bookings", {
         method: "POST",
         body: intent.payload,
         authenticated: true,
+        tenantSlug,
         idempotencyKey: intent.key,
       });
-      intentStorage.removeItem(`butaca.booking:${session.user.id}:${id}`);
-      router.push(`/reservas/${result.data.id}`);
+      intentStorage.removeItem(
+        bookingIntentKey(scopeTenant, session.user.id, id),
+      );
+      router.push(
+        tenantSlug
+          ? tenantPath(tenantSlug, `reservas/${result.data.id}`)
+          : `/reservas/${result.data.id}`,
+      );
     } catch (error) {
       setError(error);
       if (error instanceof ApiError && error.status === 409)
@@ -109,6 +150,7 @@ function Detail({ id }: { id: string }) {
       setBusy(false);
     }
   }
+
   if (event.loading) return <Loading />;
   if (!item)
     return (
@@ -116,11 +158,12 @@ function Detail({ id }: { id: string }) {
         <ErrorPanel error={event.error} retry={event.refresh} />
       </main>
     );
+
   return (
     <main>
       <section className="event-detail-hero">
         <div className="container">
-          <Link href="/" className="back-link">
+          <Link href={catalogHref} className="back-link">
             <ArrowLeft size={16} />
             Volver a los eventos
           </Link>
@@ -205,7 +248,7 @@ function Detail({ id }: { id: string }) {
                 seats={sectionSeats}
                 selected={validSelection}
                 onToggle={toggle}
-                disabled={busy}
+                disabled={busy || isPrivilegedRole}
               />
             ) : (
               !inventory.loading &&
@@ -252,7 +295,12 @@ function Detail({ id }: { id: string }) {
               </strong>
             </div>
             <ErrorPanel error={error} />
-            {session ? (
+            {isPrivilegedRole ? (
+              <div className="notice notice-danger" role="status">
+                Las cuentas de administrador no pueden realizar compras ni
+                reservas de entradas.
+              </div>
+            ) : session ? (
               <Button
                 className="wide"
                 size="lg"
@@ -268,10 +316,7 @@ function Detail({ id }: { id: string }) {
                 <ArrowRight size={17} />
               </Button>
             ) : (
-              <Link
-                className="button-link wide"
-                href={`/ingresar?next=${encodeURIComponent(`/eventos/${id}`)}`}
-              >
+              <Link className="button-link wide" href={loginHref}>
                 Inicia sesión para reservar
               </Link>
             )}

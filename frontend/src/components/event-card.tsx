@@ -14,7 +14,11 @@ import {
 import type { Category, TicketEvent } from "@/lib/models";
 import { categories, dateTime, money } from "@/lib/rules";
 import { eventImage, localEventImage } from "@/lib/event-images";
+import { tenantPath } from "@/lib/tenant";
+import { useTenant } from "./tenant-provider";
+
 const icons = { CONCERT: Mic2, SPORTS: Trophy, SHOW: Drama };
+
 export function EventArtwork({
   category,
   imageUrl,
@@ -65,11 +69,17 @@ export function EventArtwork({
     </div>
   );
 }
+
 export function EventCard({ event }: { event: TicketEvent }) {
+  const { tenantSlug } = useTenant();
   const prices = event.sections?.map((section) => section.price_cents) ?? [];
+  const detailHref = tenantSlug
+    ? tenantPath(tenantSlug, `eventos/${event.id}`)
+    : `/eventos/${event.id}`;
+
   return (
     <article className="event-card">
-      <Link className="event-card-main" href={`/eventos/${event.id}`}>
+      <Link className="event-card-main" href={detailHref}>
         <h3>{event.title}</h3>
         <EventArtwork
           category={event.category}
@@ -96,7 +106,7 @@ export function EventCard({ event }: { event: TicketEvent }) {
           </p>
         </div>
       </Link>
-      <Link className="event-card-action" href={`/eventos/${event.id}`}>
+      <Link className="event-card-action" href={detailHref}>
         Ver evento y asientos
         <ArrowUpRight size={18} />
       </Link>

@@ -5,6 +5,7 @@ import type { Section, TicketEvent } from "@/lib/models";
 import { api } from "@/lib/api";
 import { priceToCents } from "@/lib/admin";
 import { canEditStructure, money } from "@/lib/rules";
+import { useTenant } from "@/components/tenant-provider";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ErrorPanel } from "@/components/feedback";
@@ -15,6 +16,7 @@ import {
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog";
+
 export function SectionManager({
   event,
   onChange,
@@ -22,12 +24,14 @@ export function SectionManager({
   event: TicketEvent;
   onChange: () => Promise<void>;
 }) {
+  const { tenantSlug } = useTenant();
   const [dialog, setDialog] = useState<{ section?: Section } | null>(null);
   const [removing, setRemoving] = useState<Section>();
   const [error, setError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
   const mutable = canEditStructure(event.status);
+
   async function remove() {
     if (!removing || inFlight.current) return;
     inFlight.current = true;
@@ -37,6 +41,7 @@ export function SectionManager({
       await api(`/events/${event.id}/sections/${removing.id}`, {
         method: "DELETE",
         authenticated: true,
+        tenantSlug,
       });
       await onChange();
       setRemoving(undefined);
@@ -47,6 +52,7 @@ export function SectionManager({
       inFlight.current = false;
     }
   }
+
   return (
     <Card className="admin-form-card">
       <h2>Localidades</h2>
@@ -145,6 +151,7 @@ export function SectionManager({
     </Card>
   );
 }
+
 function SectionDialog({
   eventId,
   initial,
@@ -156,6 +163,7 @@ function SectionDialog({
   onClose: () => void;
   onSaved: () => Promise<void>;
 }) {
+  const { tenantSlug } = useTenant();
   const [name, setName] = useState(initial?.name ?? "");
   const [category, setCategory] = useState<Section["category"]>(
     initial?.category ?? "GENERAL",
@@ -168,6 +176,7 @@ function SectionDialog({
   const [error, setError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
+
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (inFlight.current) return;
@@ -194,6 +203,7 @@ function SectionDialog({
         {
           method: initial ? "PUT" : "POST",
           authenticated: true,
+          tenantSlug,
           body: {
             name: name.trim(),
             category,
@@ -213,6 +223,7 @@ function SectionDialog({
       setBusy(false);
     }
   }
+
   return (
     <Dialog
       open

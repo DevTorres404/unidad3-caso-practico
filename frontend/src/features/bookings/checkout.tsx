@@ -7,15 +7,20 @@ import type { Booking, Envelope, TicketEvent } from "@/lib/models";
 import { api } from "@/lib/api";
 import { useResource } from "@/lib/hooks";
 import { money, secondsRemaining, statusLabels } from "@/lib/rules";
+import { tenantPath } from "@/lib/tenant";
+import { useTenant } from "@/components/tenant-provider";
 import { Countdown, useNow } from "@/components/countdown";
 import { ErrorPanel, Loading } from "@/components/feedback";
 import { Button } from "@/components/ui/button";
 import { PaymentForm } from "./payment-form";
+
 export function Checkout() {
   const { id } = useParams<{ id: string }>();
   return <CheckoutContent key={id} id={id} />;
 }
+
 function CheckoutContent({ id }: { id: string }) {
+  const { tenantSlug } = useTenant();
   const now = useNow();
   const router = useRouter();
   const [pollUntil, setPollUntil] = useState(0);
@@ -23,16 +28,29 @@ function CheckoutContent({ id }: { id: string }) {
     `/bookings/${id}`,
     true,
     now < pollUntil ? 2000 : 0,
+    { tenantSlug },
   );
   const booking = resource.data?.data;
   const event = useResource<Envelope<TicketEvent>>(
     booking ? `/events/${booking.event_id}` : null,
+    false,
+    0,
+    { tenantSlug },
   );
   const [cancelPrompt, setCancelPrompt] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
   const inFlight = useRef(false);
   const redirected = useRef(false);
+
+  const catalogHref = tenantSlug ? tenantPath(tenantSlug) : "/";
+  const bookingsHref = tenantSlug
+    ? tenantPath(tenantSlug, "reservas")
+    : "/mis-reservas";
+  const ticketsHref = tenantSlug
+    ? tenantPath(tenantSlug, `reservas/${id}/entradas`)
+    : `/reservas/${id}/entradas`;
+
   useEffect(() => {
     if (
       booking &&
@@ -42,9 +60,13 @@ function CheckoutContent({ id }: { id: string }) {
       !redirected.current
     ) {
       redirected.current = true;
-      router.replace(`/eventos/${booking.event_id}?reserva=expirada`);
+      const target = tenantSlug
+        ? tenantPath(tenantSlug, `eventos/${booking.event_id}?reserva=expirada`)
+        : `/eventos/${booking.event_id}?reserva=expirada`;
+      router.replace(target);
     }
-  }, [booking, now, router]);
+  }, [booking, now, router, tenantSlug]);
+
   async function cancel() {
     if (inFlight.current) return;
     inFlight.current = true;
@@ -54,6 +76,7 @@ function CheckoutContent({ id }: { id: string }) {
       await api(`/bookings/${id}/cancel`, {
         method: "POST",
         authenticated: true,
+        tenantSlug,
       });
       setCancelPrompt(false);
       resource.refresh();
@@ -65,6 +88,7 @@ function CheckoutContent({ id }: { id: string }) {
       setBusy(false);
     }
   }
+
   if (resource.loading) return <Loading text="Recuperando tu reserva…" />;
   if (!booking)
     return (
@@ -72,9 +96,10 @@ function CheckoutContent({ id }: { id: string }) {
         <ErrorPanel error={resource.error} retry={resource.refresh} />
       </main>
     );
+
   return (
     <main className="container page-section">
-      <Link className="back-link" href="/mis-reservas">
+      <Link className="back-link" href={bookingsHref}>
         <ArrowLeft size={16} />
         Mis reservas
       </Link>
@@ -109,7 +134,7 @@ function CheckoutContent({ id }: { id: string }) {
               <p>
                 Todo está listo. Guarda tus entradas y prepárate para vivirlo.
               </p>
-              <Link className="button-link" href={`/reservas/${id}/entradas`}>
+              <Link className="button-link" href={ticketsHref}>
                 <Ticket size={18} />
                 Ver mis entradas
               </Link>
@@ -125,7 +150,7 @@ function CheckoutContent({ id }: { id: string }) {
                     ? "El organizador canceló el evento. Las entradas quedaron anuladas."
                     : "Puedes volver al catálogo para encontrar otro evento."}
               </p>
-              <Link className="button-link" href="/">
+              <Link className="button-link" href={catalogHref}>
                 Explorar eventos
               </Link>
             </section>

@@ -4,9 +4,11 @@ export const session: Session = {
   expiresAt: Date.now() + 3600000,
   user: {
     id: "00000000-0000-4000-8000-000000000002",
-    email: "user1@ticketing.test",
+    email: "user1@luna-live.test",
     role: "USER",
     name: "Usuario 1",
+    tenant_id: "10000000-0000-4000-8000-000000000001",
+    tenant_slug: "luna-live",
   },
 };
 export const event: TicketEvent = {

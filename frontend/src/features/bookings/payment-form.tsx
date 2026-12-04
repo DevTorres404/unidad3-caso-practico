@@ -3,7 +3,11 @@ import { useRef, useState } from "react";
 import { CreditCard, Landmark, WalletCards } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { useSession } from "@/lib/hooks";
-import { intentStorage, readIntent } from "@/lib/intents";
+import {
+  intentStorage,
+  paymentIntentKey,
+  readIntent,
+} from "@/lib/intents";
 import { intentFor, money, secondsRemaining, type Intent } from "@/lib/rules";
 import type {
   Booking,
@@ -12,9 +16,11 @@ import type {
   PaymentMethod,
   SimulationMode,
 } from "@/lib/models";
+import { useTenant } from "@/components/tenant-provider";
 import { useNow } from "@/components/countdown";
 import { ErrorPanel } from "@/components/feedback";
 import { Button } from "@/components/ui/button";
+
 interface PaymentInput {
   booking_id: string;
   amount_cents: number;
@@ -22,6 +28,7 @@ interface PaymentInput {
   payment_method: PaymentMethod;
   simulation_mode: SimulationMode;
 }
+
 export function PaymentForm({
   booking,
   onProcessed,
@@ -29,9 +36,11 @@ export function PaymentForm({
   booking: Booking;
   onProcessed: () => void;
 }) {
-  const session = useSession();
+  const { tenantSlug } = useTenant();
+  const session = useSession(tenantSlug);
   const now = useNow();
-  const scope = `butaca.payment:${session?.user.id}:${booking.id}`;
+  const scopeTenant = session?.user.tenant_slug ?? tenantSlug ?? "default";
+  const scope = paymentIntentKey(scopeTenant, booking.id);
   const [attempt, setAttempt] = useState<Intent<PaymentInput> | null>(() =>
     readIntent<PaymentInput>(scope),
   );
@@ -47,6 +56,7 @@ export function PaymentForm({
   const [retryAt, setRetryAt] = useState(0);
   const inFlight = useRef(false);
   const expired = secondsRemaining(booking.expires_at, now) === 0;
+
   async function pay() {
     if (
       inFlight.current ||
@@ -77,6 +87,7 @@ export function PaymentForm({
       const result = await api<Envelope<Payment>>("/payments", {
         method: "POST",
         authenticated: true,
+        tenantSlug,
         body: intent.payload,
         idempotencyKey: intent.key,
       });
@@ -94,7 +105,7 @@ export function PaymentForm({
           try {
             const history = await api<Envelope<Payment[]>>(
               `/bookings/${booking.id}/payments`,
-              { authenticated: true },
+              { authenticated: true, tenantSlug },
             );
             const approved = history.data.find(
               (item) => item.status === "APPROVED",
@@ -114,6 +125,7 @@ export function PaymentForm({
       setBusy(false);
     }
   }
+
   if (payment)
     return (
       <div
@@ -134,6 +146,7 @@ export function PaymentForm({
         </p>
       </div>
     );
+
   return (
     <section className="payment-panel">
       <h2>Completa tu reserva</h2>

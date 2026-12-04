@@ -13,26 +13,37 @@ import {
 import { useResource } from "@/lib/hooks";
 import type { Category, Page, TicketEvent } from "@/lib/models";
 import { categories } from "@/lib/rules";
+import { useTenant } from "@/components/tenant-provider";
 import { EventCard } from "@/components/event-card";
 import { Empty, ErrorPanel, Loading } from "@/components/feedback";
 import { Button } from "@/components/ui/button";
+
 const icons = { CONCERT: Mic2, SPORTS: Trophy, SHOW: Drama };
+
 export function Catalog() {
+  const { tenantSlug, tenant } = useTenant();
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState<Category | "">("");
   const [page, setPage] = useState(1);
+
   const params = new URLSearchParams({ page: String(page) });
   if (search) params.set("q", search);
   if (category) params.set("category", category);
+
   const { data, error, loading, refresh } = useResource<Page<TicketEvent>>(
     `/events?${params}`,
+    false,
+    0,
+    { tenantSlug },
   );
+
   function submit(e: FormEvent) {
     e.preventDefault();
     setPage(1);
     setSearch(query.trim());
   }
+
   return (
     <main>
       <section className="catalog-hero">
@@ -40,7 +51,9 @@ export function Catalog() {
           <div className="catalog-hero-copy">
             <span className="eyebrow">
               <span className="live-dot" />
-              ENCUENTRA TU PRÓXIMO PLAN
+              {tenant?.name
+                ? `${tenant.name.toUpperCase()} · CARTELERA OFICIAL`
+                : "ENCUENTRA TU PRÓXIMO PLAN"}
             </span>
             <h1>
               Descubre algo
@@ -48,7 +61,8 @@ export function Catalog() {
               <span>que quieras vivir.</span>
             </h1>
             <p>
-              Conciertos, deportes y espectáculos. Un lugar para cada emoción.
+              {tenant?.branding?.tagline ||
+                "Conciertos, deportes y espectáculos. Un lugar para cada emoción."}
             </p>
             <form className="search-bar" onSubmit={submit}>
               <Search size={21} aria-hidden />
@@ -106,7 +120,8 @@ export function Catalog() {
           </div>
           <aside className="catalog-visual" aria-label="Experiencias Butaca">
             <span className="auth-visual-tag">
-              <Sparkles size={15} aria-hidden="true" /> SAL DE LA RUTINA
+              <Sparkles size={15} aria-hidden="true" />{" "}
+              {tenant?.name ? tenant.name.toUpperCase() : "SAL DE LA RUTINA"}
             </span>
             <div className="catalog-visual-heading">
               <p>
