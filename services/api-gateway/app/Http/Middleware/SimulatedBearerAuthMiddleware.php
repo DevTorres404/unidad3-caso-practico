@@ -158,7 +158,11 @@ class SimulatedBearerAuthMiddleware
 
     private function isTenantAdminRoute(Request $request, string $path): bool
     {
-        if ($path === 'api/v1/admin' || str_starts_with($path, 'api/v1/admin/')) {
+        if (
+            $path === 'api/v1/admin'
+            || str_starts_with($path, 'api/v1/admin/')
+            || $path === 'api/v1/organizers'
+        ) {
             return true;
         }
 

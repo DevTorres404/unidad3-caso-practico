@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Exceptions\DomainException;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -45,10 +46,15 @@ class AuthService
                         'tenant_id' => $isTenantAdmin ? (string) $tenant['id'] : null,
                         'tenant_slug' => $isTenantAdmin ? (string) $tenant['slug'] : null,
                         'tenant_name' => $isTenantAdmin ? (string) $tenant['name'] : null,
+                        'created_at' => (string) ($user['created_at'] ?? $tenant['created_at'] ?? CarbonImmutable::now('UTC')->toIso8601ZuluString()),
                         'password_hash' => Hash::make((string) ($user['password'] ?? 'password')),
                     ];
 
                     Cache::forever($this->userKey($normalizedEmail), $record);
+
+                    if ($isTenantAdmin) {
+                        $this->registerTenantAdminEmail((string) $tenant['id'], $normalizedEmail);
+                    }
                 }
             }
         }
@@ -226,14 +232,151 @@ class AuthService
         return is_array($record) ? $record : null;
     }
 
+    public function emailExists(string $email): bool
+    {
+        $normalizedEmail = $this->normalizeEmail($email);
+
+        return $normalizedEmail !== '' && is_array(Cache::get($this->userKey($normalizedEmail)));
+    }
+
+    /**
+     * @param  array<string, mixed>  $tenant
+     * @return array<string, mixed>
+     */
+    public function createTenantAdmin(array $tenant, string $name, string $email, string $password): array
+    {
+        $normalizedEmail = $this->normalizeEmail($email);
+        $tenantId = (string) ($tenant['id'] ?? '');
+        $createdAt = CarbonImmutable::now('UTC')->toIso8601ZuluString();
+
+        $record = [
+            'id' => (string) Str::uuid(),
+            'name' => trim($name),
+            'email' => $normalizedEmail,
+            'role' => 'ADMIN',
+            'tenant_id' => $tenantId,
+            'tenant_slug' => (string) ($tenant['slug'] ?? ''),
+            'tenant_name' => (string) ($tenant['name'] ?? ''),
+            'created_at' => $createdAt,
+            'password_hash' => Hash::make($password),
+        ];
+
+        if (! Cache::add($this->userKey($normalizedEmail), $record, self::USER_TTL_SECONDS)) {
+            throw new DomainException(
+                message: 'An account with this email is already registered.',
+                statusCode: 409,
+                errorType: 'https://ticketing.local/errors/email-already-registered',
+                title: 'Email Already Registered',
+            );
+        }
+
+        $this->registerTenantAdminEmail($tenantId, $normalizedEmail);
+
+        return $this->publicAdminView($record);
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public function listTenantAdmins(string $tenantId): array
+    {
+        $normalizedTenantId = trim($tenantId);
+        $emails = Cache::get($this->tenantAdminsKey($normalizedTenantId));
+        if (! is_array($emails)) {
+            return [];
+        }
+
+        $admins = [];
+        foreach ($emails as $email) {
+            if (! is_string($email) || trim($email) === '') {
+                continue;
+            }
+
+            $record = Cache::get($this->userKey($email));
+            if (! is_array($record)) {
+                continue;
+            }
+
+            if (
+                strtoupper((string) ($record['role'] ?? '')) !== 'ADMIN'
+                || (string) ($record['tenant_id'] ?? '') !== $normalizedTenantId
+            ) {
+                continue;
+            }
+
+            $admins[] = $this->publicAdminView($record);
+        }
+
+        return $admins;
+    }
+
     public function userKey(string $email): string
     {
-        return sprintf('gateway:user:%s', strtolower(trim($email)));
+        return sprintf('gateway:user:%s', $this->normalizeEmail($email));
     }
 
     public function tokenKey(string $tokenHash): string
     {
         return sprintf('gateway:token:%s', $tokenHash);
+    }
+
+    public function tenantAdminsKey(string $tenantId): string
+    {
+        return sprintf('gateway:tenants:admins:%s', trim($tenantId));
+    }
+
+    private function normalizeEmail(string $email): string
+    {
+        return strtolower(trim($email));
+    }
+
+    private function registerTenantAdminEmail(string $tenantId, string $normalizedEmail): void
+    {
+        $normalizedTenantId = trim($tenantId);
+        if ($normalizedTenantId === '' || $normalizedEmail === '') {
+            return;
+        }
+
+        $lockKey = sprintf('gateway:tenants:admins:lock:%s', $normalizedTenantId);
+        Cache::lock($lockKey, 5)->block(3, function () use ($normalizedTenantId, $normalizedEmail): void {
+            $key = $this->tenantAdminsKey($normalizedTenantId);
+            $existing = Cache::get($key);
+            $list = is_array($existing) ? $existing : [];
+            $normalizedList = [];
+
+            foreach ($list as $item) {
+                if (is_string($item)) {
+                    $clean = $this->normalizeEmail($item);
+                    if ($clean !== '' && ! in_array($clean, $normalizedList, true)) {
+                        $normalizedList[] = $clean;
+                    }
+                }
+            }
+
+            if (! in_array($normalizedEmail, $normalizedList, true)) {
+                $normalizedList[] = $normalizedEmail;
+            }
+
+            Cache::forever($key, $normalizedList);
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $record
+     * @return array<string, mixed>
+     */
+    private function publicAdminView(array $record): array
+    {
+        return [
+            'id' => (string) $record['id'],
+            'name' => (string) $record['name'],
+            'email' => (string) $record['email'],
+            'role' => 'ADMIN',
+            'tenant_id' => $record['tenant_id'] ?? null,
+            'tenant_slug' => $record['tenant_slug'] ?? null,
+            'tenant_name' => $record['tenant_name'] ?? null,
+            'created_at' => $record['created_at'] ?? null,
+        ];
     }
 
     /**

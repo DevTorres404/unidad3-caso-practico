@@ -142,7 +142,7 @@
             }
           },
           "409": {
-            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -323,7 +323,7 @@
             }
           },
           "409": {
-            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -468,7 +468,7 @@
             }
           },
           "409": {
-            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -620,7 +620,7 @@
             }
           },
           "409": {
-            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -765,7 +765,7 @@
             }
           },
           "409": {
-            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -916,7 +916,7 @@
             }
           },
           "409": {
-            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1112,7 +1112,7 @@
             }
           },
           "409": {
-            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1291,7 +1291,7 @@
             }
           },
           "409": {
-            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1426,7 +1426,7 @@
             }
           },
           "409": {
-            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1534,7 +1534,7 @@
             }
           },
           "409": {
-            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1642,7 +1642,7 @@
             }
           },
           "409": {
-            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1749,7 +1749,7 @@
             }
           },
           "409": {
-            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1856,7 +1856,7 @@
             }
           },
           "409": {
-            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1974,6 +1974,125 @@
           },
           "branding": {
             "type": "object"
+          }
+        }
+      },
+      "CreateTenantAdminInput": {
+        "type": "object",
+        "required": [
+          "email",
+          "password"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "nullable": true,
+            "example": "Admin Teatro Sol"
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "example": "admin@teatro-sol.test"
+          },
+          "password": {
+            "type": "string",
+            "example": "SolPass2026!"
+          }
+        }
+      },
+      "TenantAdminSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "email",
+          "role",
+          "tenant_id",
+          "tenant_slug"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "example": "Admin Teatro Sol"
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "example": "admin@teatro-sol.test"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "ADMIN"
+            ]
+          },
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "tenant_slug": {
+            "type": "string",
+            "nullable": true,
+            "example": "teatro-sol"
+          },
+          "tenant_name": {
+            "type": "string",
+            "nullable": true,
+            "example": "Teatro Sol"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        }
+      },
+      "CreateTenantResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "description": "Created tenant record along with optional initial TenantAdminSummary when admin credentials were provided.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Tenant"
+          },
+          "admin": {
+            "$ref": "#/components/schemas/TenantAdminSummary"
+          }
+        }
+      },
+      "Organizer": {
+        "type": "object",
+        "required": [
+          "id",
+          "tenant_id",
+          "name",
+          "contact_email"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "example": "Teatro Sol"
+          },
+          "contact_email": {
+            "type": "string",
+            "format": "email",
+            "nullable": true,
+            "example": "admin@teatro-sol.test"
           }
         }
       },

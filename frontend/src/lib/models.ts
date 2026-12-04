@@ -57,6 +57,24 @@ export interface Section {
   capacity: number;
 }
 
+export interface Organizer {
+  id: string;
+  tenant_id?: string;
+  name: string;
+  contact_email?: string | null;
+}
+
+export interface TenantAdminSummary {
+  id: string;
+  name: string;
+  email: string;
+  role: UserRole;
+  tenant_id: string | null;
+  tenant_slug: string | null;
+  tenant_name?: string | null;
+  created_at?: string | null;
+}
+
 export interface TicketEvent {
   id: string;
   tenant_id?: string;
@@ -64,7 +82,7 @@ export interface TicketEvent {
   tenant_name?: string | null;
   tenant?: TenantSummary | null;
   organizer_id: string;
-  organizer?: { id: string; name: string };
+  organizer?: Organizer;
   title: string;
   description: string | null;
   image_url?: string | null;

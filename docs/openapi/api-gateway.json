@@ -81,7 +81,7 @@
             }
           },
           "409": {
-            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -191,7 +191,7 @@
             }
           },
           "409": {
-            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -293,7 +293,7 @@
             }
           },
           "409": {
-            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -417,7 +417,7 @@
             }
           },
           "409": {
-            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -553,7 +553,7 @@
             }
           },
           "409": {
-            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -723,7 +723,7 @@
             }
           },
           "409": {
-            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -759,7 +759,7 @@
         "tags": [
           "Events"
         ],
-        "operationId": "api_gateway_13",
+        "operationId": "api_gateway_15",
         "security": [
           {
             "bearerAuth": []
@@ -837,7 +837,7 @@
             }
           },
           "409": {
-            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1011,7 +1011,7 @@
             }
           },
           "409": {
-            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1113,7 +1113,7 @@
             }
           },
           "409": {
-            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1241,7 +1241,7 @@
             }
           },
           "409": {
-            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1273,7 +1273,7 @@
         }
       },
       "post": {
-        "summary": "Create a new tenant (SUPER_ADMIN)",
+        "summary": "Create a new tenant with optional initial ADMIN credentials and default organizer bootstrap (SUPER_ADMIN)",
         "tags": [
           "Platform Admin"
         ],
@@ -1299,7 +1299,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Tenant"
+                  "$ref": "#/components/schemas/CreateTenantResponse"
                 }
               }
             }
@@ -1345,7 +1345,7 @@
             }
           },
           "409": {
-            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1401,6 +1401,9 @@
                   },
                   "branding": {
                     "type": "object"
+                  },
+                  "admin": {
+                    "$ref": "#/components/schemas/CreateTenantAdminInput"
                   }
                 }
               }
@@ -1492,7 +1495,7 @@
             }
           },
           "409": {
-            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1550,13 +1553,268 @@
         }
       }
     },
+    "/api/v1/platform/tenants/{tenantId}/admins": {
+      "get": {
+        "summary": "List ADMIN accounts registered for a tenant without password hashes (SUPER_ADMIN)",
+        "tags": [
+          "Platform Admin"
+        ],
+        "operationId": "api_gateway_11",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantAdminSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "RFC 7807 Problem Details (tenant-required, tenant-header-conflict, invalid-idempotency-key)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "RFC 7807 Problem Details (unauthorized)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "RFC 7807 Problem Details (tenant-suspended, tenant-mismatch, role-forbidden-purchase, role-forbidden)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RFC 7807 Problem Details (tenant-not-found, resource-not-found)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "RFC 7807 Problem Details (validation-failed)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "RFC 7807 Problem Details (service-unavailable, lock-timeout)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Provision an additional ADMIN account for an existing tenant and ensure default organizer bootstrap (SUPER_ADMIN)",
+        "tags": [
+          "Platform Admin"
+        ],
+        "operationId": "api_gateway_12",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantAdminSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "RFC 7807 Problem Details (tenant-required, tenant-header-conflict, invalid-idempotency-key)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "RFC 7807 Problem Details (unauthorized)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "RFC 7807 Problem Details (tenant-suspended, tenant-mismatch, role-forbidden-purchase, role-forbidden)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RFC 7807 Problem Details (tenant-not-found, resource-not-found)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "RFC 7807 Problem Details (validation-failed)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "RFC 7807 Problem Details (service-unavailable, lock-timeout)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "email",
+                  "password"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  },
+                  "password": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/platform/metrics/overview": {
       "get": {
         "summary": "Global platform metrics and per-tenant breakdown (SUPER_ADMIN)",
         "tags": [
           "Platform Admin"
         ],
-        "operationId": "api_gateway_11",
+        "operationId": "api_gateway_13",
         "security": [
           {
             "bearerAuth": []
@@ -1624,7 +1882,7 @@
             }
           },
           "409": {
-            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1662,7 +1920,7 @@
         "tags": [
           "Platform Admin"
         ],
-        "operationId": "api_gateway_12",
+        "operationId": "api_gateway_14",
         "security": [
           {
             "bearerAuth": []
@@ -1739,7 +1997,7 @@
             }
           },
           "409": {
-            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1777,7 +2035,7 @@
         "tags": [
           "Events"
         ],
-        "operationId": "api_gateway_14",
+        "operationId": "api_gateway_16",
         "security": [],
         "parameters": [
           {
@@ -1860,7 +2118,7 @@
             }
           },
           "409": {
-            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1896,7 +2154,7 @@
         "tags": [
           "Events"
         ],
-        "operationId": "api_gateway_15",
+        "operationId": "api_gateway_17",
         "security": [
           {
             "bearerAuth": []
@@ -1983,7 +2241,7 @@
             }
           },
           "409": {
-            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2072,7 +2330,7 @@
         "tags": [
           "Events"
         ],
-        "operationId": "api_gateway_16",
+        "operationId": "api_gateway_18",
         "security": [
           {
             "bearerAuth": []
@@ -2155,7 +2413,7 @@
             }
           },
           "409": {
-            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2193,7 +2451,7 @@
         "tags": [
           "Sections"
         ],
-        "operationId": "api_gateway_17",
+        "operationId": "api_gateway_19",
         "security": [],
         "parameters": [
           {
@@ -2269,7 +2527,7 @@
             }
           },
           "409": {
-            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2305,7 +2563,7 @@
         "tags": [
           "Sections"
         ],
-        "operationId": "api_gateway_18",
+        "operationId": "api_gateway_20",
         "security": [
           {
             "bearerAuth": []
@@ -2385,7 +2643,7 @@
             }
           },
           "409": {
-            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2468,7 +2726,7 @@
         "tags": [
           "Sections"
         ],
-        "operationId": "api_gateway_19",
+        "operationId": "api_gateway_21",
         "security": [
           {
             "bearerAuth": []
@@ -2557,7 +2815,7 @@
             }
           },
           "409": {
-            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2638,7 +2896,7 @@
         "tags": [
           "Sections"
         ],
-        "operationId": "api_gateway_20",
+        "operationId": "api_gateway_22",
         "security": [
           {
             "bearerAuth": []
@@ -2730,7 +2988,123 @@
             }
           },
           "409": {
-            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "RFC 7807 Problem Details (validation-failed)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "RFC 7807 Problem Details (service-unavailable, lock-timeout)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organizers": {
+      "get": {
+        "summary": "List organizers for active tenant (ADMIN only, auto-resolved from ADMIN token if X-Tenant-Slug omitted)",
+        "tags": [
+          "Organizers"
+        ],
+        "operationId": "api_gateway_23",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Tenant-Slug",
+            "in": "header",
+            "required": false,
+            "description": "Optional tenant slug identifier (e.g. luna-live, arena-pro). Omit for unified marketplace mode or contextual auto-resolution by event/booking/payment/ticket or ADMIN token.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "luna-live"
+          },
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Organizer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "RFC 7807 Problem Details (tenant-required, tenant-header-conflict, invalid-idempotency-key)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "RFC 7807 Problem Details (unauthorized)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "RFC 7807 Problem Details (tenant-suspended, tenant-mismatch, role-forbidden-purchase, role-forbidden)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RFC 7807 Problem Details (tenant-not-found, resource-not-found)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2768,7 +3142,7 @@
         "tags": [
           "Availability"
         ],
-        "operationId": "api_gateway_21",
+        "operationId": "api_gateway_24",
         "security": [],
         "parameters": [
           {
@@ -2864,7 +3238,7 @@
             }
           },
           "409": {
-            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2902,7 +3276,7 @@
         "tags": [
           "Availability"
         ],
-        "operationId": "api_gateway_22",
+        "operationId": "api_gateway_25",
         "security": [],
         "parameters": [
           {
@@ -2978,7 +3352,7 @@
             }
           },
           "409": {
-            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3016,7 +3390,7 @@
         "tags": [
           "Bookings"
         ],
-        "operationId": "api_gateway_23",
+        "operationId": "api_gateway_26",
         "security": [
           {
             "bearerAuth": []
@@ -3114,7 +3488,7 @@
             }
           },
           "409": {
-            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3181,7 +3555,7 @@
         "tags": [
           "Bookings"
         ],
-        "operationId": "api_gateway_24",
+        "operationId": "api_gateway_27",
         "security": [
           {
             "bearerAuth": []
@@ -3268,7 +3642,7 @@
             }
           },
           "409": {
-            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3306,7 +3680,7 @@
         "tags": [
           "Bookings"
         ],
-        "operationId": "api_gateway_25",
+        "operationId": "api_gateway_28",
         "security": [
           {
             "bearerAuth": []
@@ -3393,7 +3767,7 @@
             }
           },
           "409": {
-            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3431,7 +3805,7 @@
         "tags": [
           "Tickets"
         ],
-        "operationId": "api_gateway_26",
+        "operationId": "api_gateway_29",
         "security": [
           {
             "bearerAuth": []
@@ -3511,7 +3885,7 @@
             }
           },
           "409": {
-            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3549,7 +3923,7 @@
         "tags": [
           "Tickets"
         ],
-        "operationId": "api_gateway_27",
+        "operationId": "api_gateway_30",
         "security": [
           {
             "bearerAuth": []
@@ -3635,7 +4009,7 @@
             }
           },
           "409": {
-            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3673,7 +4047,7 @@
         "tags": [
           "Admin Sales"
         ],
-        "operationId": "api_gateway_28",
+        "operationId": "api_gateway_31",
         "security": [
           {
             "bearerAuth": []
@@ -3804,7 +4178,7 @@
             }
           },
           "409": {
-            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3842,7 +4216,7 @@
         "tags": [
           "Admin Sales"
         ],
-        "operationId": "api_gateway_29",
+        "operationId": "api_gateway_32",
         "security": [
           {
             "bearerAuth": []
@@ -3956,7 +4330,7 @@
             }
           },
           "409": {
-            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3994,7 +4368,7 @@
         "tags": [
           "Payments"
         ],
-        "operationId": "api_gateway_30",
+        "operationId": "api_gateway_33",
         "security": [
           {
             "bearerAuth": []
@@ -4092,7 +4466,7 @@
             }
           },
           "409": {
-            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4178,7 +4552,7 @@
         "tags": [
           "Payments"
         ],
-        "operationId": "api_gateway_31",
+        "operationId": "api_gateway_34",
         "security": [
           {
             "bearerAuth": []
@@ -4265,7 +4639,7 @@
             }
           },
           "409": {
-            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4303,7 +4677,7 @@
         "tags": [
           "Payments"
         ],
-        "operationId": "api_gateway_32",
+        "operationId": "api_gateway_35",
         "security": [
           {
             "bearerAuth": []
@@ -4383,7 +4757,7 @@
             }
           },
           "409": {
-            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+            "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4501,6 +4875,125 @@
           },
           "branding": {
             "type": "object"
+          }
+        }
+      },
+      "CreateTenantAdminInput": {
+        "type": "object",
+        "required": [
+          "email",
+          "password"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "nullable": true,
+            "example": "Admin Teatro Sol"
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "example": "admin@teatro-sol.test"
+          },
+          "password": {
+            "type": "string",
+            "example": "SolPass2026!"
+          }
+        }
+      },
+      "TenantAdminSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "email",
+          "role",
+          "tenant_id",
+          "tenant_slug"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "example": "Admin Teatro Sol"
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "example": "admin@teatro-sol.test"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "ADMIN"
+            ]
+          },
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "tenant_slug": {
+            "type": "string",
+            "nullable": true,
+            "example": "teatro-sol"
+          },
+          "tenant_name": {
+            "type": "string",
+            "nullable": true,
+            "example": "Teatro Sol"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        }
+      },
+      "CreateTenantResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "description": "Created tenant record along with optional initial TenantAdminSummary when admin credentials were provided.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Tenant"
+          },
+          "admin": {
+            "$ref": "#/components/schemas/TenantAdminSummary"
+          }
+        }
+      },
+      "Organizer": {
+        "type": "object",
+        "required": [
+          "id",
+          "tenant_id",
+          "name",
+          "contact_email"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "example": "Teatro Sol"
+          },
+          "contact_email": {
+            "type": "string",
+            "format": "email",
+            "nullable": true,
+            "example": "admin@teatro-sol.test"
           }
         }
       },

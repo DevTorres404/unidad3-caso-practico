@@ -11,6 +11,7 @@ import type {
   Category,
   Envelope,
   EventStatus,
+  Organizer,
   Page,
   TicketEvent,
 } from "@/lib/models";
@@ -84,22 +85,36 @@ function Editor({ initial }: { initial?: TicketEvent }) {
   const [cancelPublication, setCancelPublication] = useState(false);
   const submitting = useRef(false);
 
+  const organizersResource = useResource<Envelope<Organizer[]>>(
+    !initial && session ? "/organizers" : null,
+    true,
+    0,
+    { tenantSlug },
+  );
   const catalog = useResource<Page<TicketEvent>>(
     !initial && session ? "/events?page=1" : null,
     false,
     0,
     { tenantSlug },
   );
-  const organizers = useMemo(
-    () => [
+  const organizers = useMemo(() => {
+    const direct = Array.isArray(organizersResource.data?.data)
+      ? organizersResource.data.data
+      : [];
+    if (direct.length > 0) {
+      return direct;
+    }
+    const fromCatalog = Array.isArray(catalog.data?.data)
+      ? catalog.data.data
+      : [];
+    return [
       ...new Map(
-        catalog.data?.data
+        fromCatalog
           .filter((item) => item.organizer)
-          .map((item) => [item.organizer_id, item.organizer!]) ?? [],
+          .map((item) => [item.organizer_id, item.organizer!]),
       ).values(),
-    ],
-    [catalog.data],
-  );
+    ];
+  }, [organizersResource.data, catalog.data]);
   const selectedOrganizerId = fields.organizer_id || organizers[0]?.id || "";
 
   const terminal =
@@ -383,7 +398,11 @@ function Editor({ initial }: { initial?: TicketEvent }) {
                           required
                         >
                           {organizers.length === 0 ? (
-                            <option value="">Cargando organizadores…</option>
+                            <option value="">
+                              {organizersResource.loading || catalog.loading
+                                ? "Cargando organizadores…"
+                                : "No hay organizadores disponibles"}
+                            </option>
                           ) : (
                             organizers.map((organizer) => (
                               <option key={organizer.id} value={organizer.id}>

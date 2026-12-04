@@ -7,6 +7,7 @@ import { navigation } from "@/test/setup";
 import type {
   PlatformMetricsOverview,
   Session,
+  TenantAdminSummary,
   TenantMetricsDetail,
 } from "@/lib/models";
 
@@ -79,21 +80,38 @@ const overviewFixture: PlatformMetricsOverview = {
 };
 
 describe("Platform SUPER_ADMIN dashboard and tenant detail", () => {
-  it("renders global KPIs, tenant metrics table, and allows creating and suspending tenants", async () => {
+  it("renders global KPIs, tenant metrics table, and allows creating with admin credentials and suspending tenants", async () => {
     writeSession(superAdminSession);
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+
     const fetcher = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
       if (url.endsWith("/platform/metrics/overview")) {
         return Promise.resolve(Response.json(overviewFixture));
       }
       if (url.endsWith("/platform/tenants") && init?.method === "POST") {
+        const body = JSON.parse(String(init.body));
         return Promise.resolve(
           Response.json(
             {
               data: {
                 id: "30000000-0000-4000-8000-000000000003",
-                slug: "jazz-club",
-                name: "Jazz Club",
+                slug: body.slug,
+                name: body.name,
                 status: "ACTIVE",
+              },
+              admin: {
+                id: "adm-jazz-1",
+                name: body.admin.name,
+                email: body.admin.email,
+                role: "ADMIN",
+                tenant_id: "30000000-0000-4000-8000-000000000003",
+                tenant_slug: body.slug,
+                tenant_name: body.name,
+                created_at: "2026-12-04T20:00:00Z",
               },
             },
             { status: 201 },
@@ -134,7 +152,7 @@ describe("Platform SUPER_ADMIN dashboard and tenant detail", () => {
       ).toBe(true),
     );
 
-    // Create a new tenant via modal
+    // Create a new tenant via modal with admin credentials
     fireEvent.click(screen.getByRole("button", { name: "Crear organización" }));
     fireEvent.change(screen.getByLabelText("Nombre visible"), {
       target: { value: "Jazz Club" },
@@ -142,6 +160,37 @@ describe("Platform SUPER_ADMIN dashboard and tenant detail", () => {
     fireEvent.change(screen.getByLabelText("Identificador (slug)"), {
       target: { value: "jazz-club" },
     });
+
+    const emailInput = screen.getByLabelText(
+      "Correo de acceso",
+    ) as HTMLInputElement;
+    expect(emailInput.value).toBe("admin@jazz-club.test");
+
+    // Manual edit stops auto-overwrite when slug changes again
+    fireEvent.change(emailInput, {
+      target: { value: "owner@jazz-club.test" },
+    });
+    fireEvent.change(screen.getByLabelText("Identificador (slug)"), {
+      target: { value: "jazz-club-live" },
+    });
+    expect(emailInput.value).toBe("owner@jazz-club.test");
+
+    fireEvent.change(screen.getByLabelText("Nombre del administrador"), {
+      target: { value: "Admin Jazz" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Generar contraseña" }));
+    const passwordInput = screen.getByLabelText(
+      "Contraseña inicial",
+    ) as HTMLInputElement;
+    const generatedPassword = passwordInput.value;
+    expect(generatedPassword.length).toBeGreaterThanOrEqual(12);
+    expect(passwordInput.type).toBe("text");
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Ocultar contraseña" }),
+    );
+    expect(passwordInput.type).toBe("password");
+
     const submitButtons = screen.getAllByRole("button", {
       name: "Crear organización",
     });
@@ -156,9 +205,35 @@ describe("Platform SUPER_ADMIN dashboard and tenant detail", () => {
         ),
       ).toBe(true),
     );
+
+    const postCall = fetcher.mock.calls.find(
+      ([url, init]) =>
+        String(url).endsWith("/platform/tenants") && init?.method === "POST",
+    );
+    expect(JSON.parse(String(postCall?.[1]?.body))).toMatchObject({
+      slug: "jazz-club-live",
+      name: "Jazz Club",
+      admin: {
+        name: "Admin Jazz",
+        email: "owner@jazz-club.test",
+        password: generatedPassword,
+      },
+    });
+
+    await screen.findByText("Organización y administrador inicial creados");
+    expect(screen.getByText("owner@jazz-club.test")).toBeInTheDocument();
+    expect(screen.getByText("/ingresar")).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Copiar credenciales" }),
+    );
+    await screen.findByRole("button", { name: "Copiado" });
+    expect(writeText).toHaveBeenCalledWith(
+      expect.stringContaining("owner@jazz-club.test"),
+    );
   });
 
-  it("renders PlatformTenantDetail drill-down metrics", async () => {
+  it("renders PlatformTenantDetail drill-down metrics, lists admins, and creates an additional admin", async () => {
     writeSession(superAdminSession);
     navigation.params = { tenantId: "10000000-0000-4000-8000-000000000001" };
     const detailFixture: TenantMetricsDetail = {
@@ -174,12 +249,46 @@ describe("Platform SUPER_ADMIN dashboard and tenant detail", () => {
       },
     };
 
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockImplementation(() =>
-        Promise.resolve(Response.json(detailFixture)),
-      ),
-    );
+    const adminsList: TenantAdminSummary[] = [
+      {
+        id: "10000000-0000-4000-8000-000000000101",
+        name: "Admin Luna Live",
+        email: "admin@luna-live.test",
+        role: "ADMIN",
+        tenant_id: "10000000-0000-4000-8000-000000000001",
+        tenant_slug: "luna-live",
+        tenant_name: "Luna Live Entertainment",
+        created_at: null,
+      },
+    ];
+
+    const fetcher = vi
+      .fn()
+      .mockImplementation((url: string, init?: RequestInit) => {
+        if (String(url).includes("/admins") && init?.method === "POST") {
+          const body = JSON.parse(String(init.body));
+          const created = {
+            id: "adm-extra-1",
+            name: body.name,
+            email: body.email,
+            role: "ADMIN" as const,
+            tenant_id: "10000000-0000-4000-8000-000000000001",
+            tenant_slug: "luna-live",
+            tenant_name: "Luna Live Entertainment",
+            created_at: "2026-12-04T20:15:00Z",
+          };
+          adminsList.push(created);
+          return Promise.resolve(
+            Response.json({ data: created }, { status: 201 }),
+          );
+        }
+        if (String(url).includes("/admins")) {
+          return Promise.resolve(Response.json({ data: [...adminsList] }));
+        }
+        return Promise.resolve(Response.json(detailFixture));
+      });
+
+    vi.stubGlobal("fetch", fetcher);
 
     render(<PlatformTenantDetail />);
 
@@ -188,5 +297,29 @@ describe("Platform SUPER_ADMIN dashboard and tenant detail", () => {
     expect(
       screen.getByRole("button", { name: "Suspender organización" }),
     ).toBeInTheDocument();
+
+    await screen.findByText("admin@luna-live.test");
+    expect(screen.getByText("Admin Luna Live")).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Nuevo administrador" }),
+    );
+    fireEvent.change(screen.getByLabelText("Nombre del administrador"), {
+      target: { value: "Operaciones Luna" },
+    });
+    fireEvent.change(screen.getByLabelText("Correo de acceso"), {
+      target: { value: "ops@luna-live.test" },
+    });
+    fireEvent.change(screen.getByLabelText("Contraseña inicial"), {
+      target: { value: "Operaciones123!" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Crear administrador" }),
+    );
+
+    await screen.findByText("Administrador creado");
+    const emailMatches = await screen.findAllByText("ops@luna-live.test");
+    expect(emailMatches).toHaveLength(2);
+    expect(screen.getByText("Operaciones Luna")).toBeInTheDocument();
   });
 });

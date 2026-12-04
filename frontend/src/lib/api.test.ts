@@ -1,7 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
-import { api, ApiError, retryDelay } from "./api";
+import {
+  api,
+  ApiError,
+  createPlatformTenant,
+  createPlatformTenantAdmin,
+  listOrganizers,
+  listPlatformTenantAdmins,
+  retryDelay,
+} from "./api";
 import { clearSession, readSession, writeSession } from "./session";
-import { session } from "@/test/fixtures";
+import { adminSession, session } from "@/test/fixtures";
 
 describe("API boundary", () => {
   it("uses the gateway, trusted bearer, optional X-Tenant-Slug, correlation and stable idempotency", async () => {
@@ -199,5 +207,142 @@ describe("API boundary", () => {
     finish(Response.json({ status: 401 }, { status: 401 }));
     await expect(pending).rejects.toMatchObject({ status: 401 });
     expect(readSession()?.token).toBe("newer-token");
+  });
+
+  it("maps email-already-registered RFC 7807 problem and exposes platform admin and organizer helpers", async () => {
+    writeSession({
+      token: "platform-token",
+      expiresAt: Date.now() + 3600000,
+      user: {
+        id: "sa-1",
+        email: "superadmin@platform.local",
+        name: "Super Admin",
+        role: "SUPER_ADMIN",
+        tenant_id: null,
+        tenant_slug: null,
+      },
+    });
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json(
+          {
+            type: "https://ticketing.local/errors/email-already-registered",
+            status: 409,
+          },
+          { status: 409 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        Response.json(
+          {
+            data: {
+              id: "t-1",
+              slug: "rockstar",
+              name: "RockStar",
+              status: "ACTIVE",
+            },
+            admin: {
+              id: "adm-1",
+              name: "Admin RockStar",
+              email: "admin@rockstar.test",
+              role: "ADMIN",
+              tenant_id: "t-1",
+              tenant_slug: "rockstar",
+            },
+          },
+          { status: 201 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        Response.json({
+          data: [
+            {
+              id: "adm-1",
+              name: "Admin RockStar",
+              email: "admin@rockstar.test",
+              role: "ADMIN",
+              tenant_id: "t-1",
+              tenant_slug: "rockstar",
+            },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(
+        Response.json(
+          {
+            data: {
+              id: "adm-2",
+              name: "Segundo Admin",
+              email: "ops@rockstar.test",
+              role: "ADMIN",
+              tenant_id: "t-1",
+              tenant_slug: "rockstar",
+            },
+          },
+          { status: 201 },
+        ),
+      );
+
+    vi.stubGlobal("fetch", fetcher);
+
+    await expect(
+      createPlatformTenant({
+        slug: "rockstar",
+        name: "RockStar",
+        admin: {
+          name: "Admin RockStar",
+          email: "used@rockstar.test",
+          password: "Password123!",
+        },
+      }),
+    ).rejects.toMatchObject({
+      status: 409,
+      message: "Ese correo electrónico ya está registrado en la plataforma.",
+    });
+
+    const created = await createPlatformTenant({
+      slug: "rockstar",
+      name: "RockStar",
+      admin: {
+        name: "Admin RockStar",
+        email: "admin@rockstar.test",
+        password: "Password123!",
+      },
+    });
+    expect(created.data.slug).toBe("rockstar");
+    expect(created.admin?.email).toBe("admin@rockstar.test");
+
+    const admins = await listPlatformTenantAdmins("t-1");
+    expect(admins).toHaveLength(1);
+    expect(admins[0].email).toBe("admin@rockstar.test");
+
+    const added = await createPlatformTenantAdmin("t-1", {
+      name: "Segundo Admin",
+      email: "ops@rockstar.test",
+      password: "Password456!",
+    });
+    expect(added.id).toBe("adm-2");
+
+    writeSession(adminSession);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        Response.json({
+          data: [
+            {
+              id: "org-1",
+              tenant_id: adminSession.user.tenant_id,
+              name: "Luna Live",
+              contact_email: "admin@luna-live.test",
+            },
+          ],
+        }),
+      ),
+    );
+    const organizers = await listOrganizers();
+    expect(organizers).toHaveLength(1);
+    expect(organizers[0].name).toBe("Luna Live");
+    clearSession();
   });
 });

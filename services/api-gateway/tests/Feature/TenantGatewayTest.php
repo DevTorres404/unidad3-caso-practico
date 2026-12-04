@@ -692,4 +692,226 @@ class TenantGatewayTest extends TestCase
             ->head('/api/v1/events')
             ->assertOk();
     }
+
+    public function test_tenant_onboarding_with_admin_provisions_credentials_bootstraps_organizer_and_rejects_duplicate_email_without_orphan(): void
+    {
+        $superToken = $this->loginPlatform();
+
+        // Seeded admins are indexed and visible without password_hash
+        $seededAdmins = $this->withToken($superToken)
+            ->getJson('/api/v1/platform/tenants/'.self::LUNA_ID.'/admins')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.email', 'admin@luna-live.test')
+            ->assertJsonPath('data.0.role', 'ADMIN');
+        $this->assertArrayNotHasKey('password_hash', $seededAdmins->json('data.0'));
+
+        // Duplicate email must fail with 409 BEFORE creating the tenant (no orphan tenant)
+        $this->withToken($superToken)
+            ->postJson('/api/v1/platform/tenants', [
+                'slug' => 'nova-fest',
+                'name' => 'Nova Fest',
+                'admin' => [
+                    'name' => 'Nova Admin',
+                    'email' => 'admin@luna-live.test',
+                    'password' => 'password123',
+                ],
+            ])
+            ->assertStatus(409)
+            ->assertHeader('Content-Type', 'application/problem+json')
+            ->assertJsonPath('type', 'https://ticketing.local/errors/email-already-registered');
+
+        $this->assertNull(app(TenantRegistryService::class)->findBySlug('nova-fest'));
+
+        // Valid onboarding creates tenant + ADMIN + bootstraps initial organizer in events-service
+        Http::fake([
+            'http://events-service:8000/api/v1/internal/tenants/bootstrap' => Http::response([
+                'data' => [
+                    'id' => (string) Str::uuid(),
+                    'name' => 'Nova Fest',
+                    'contact_email' => 'admin@nova-fest.test',
+                ],
+            ], 201),
+        ]);
+
+        $created = $this->withToken($superToken)
+            ->postJson('/api/v1/platform/tenants', [
+                'slug' => 'nova-fest',
+                'name' => 'Nova Fest',
+                'admin' => [
+                    'name' => 'Nova Admin',
+                    'email' => 'ADMIN@nova-fest.test',
+                    'password' => 'password123',
+                ],
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.slug', 'nova-fest')
+            ->assertJsonPath('admin.email', 'admin@nova-fest.test')
+            ->assertJsonPath('admin.role', 'ADMIN')
+            ->assertJsonPath('admin.tenant_slug', 'nova-fest');
+
+        $this->assertArrayNotHasKey('password_hash', $created->json('admin'));
+        $novaId = (string) $created->json('data.id');
+
+        Http::assertSent(fn ($request) => $request->url() === 'http://events-service:8000/api/v1/internal/tenants/bootstrap'
+            && $request->hasHeader('X-Internal-Service-Token', 'change-me-internal-service-token-2026')
+            && $request->hasHeader('X-Tenant-Id', $novaId)
+            && $request->hasHeader('X-Tenant-Slug', 'nova-fest')
+            && $request['name'] === 'Nova Fest'
+            && $request['contact_email'] === 'admin@nova-fest.test');
+
+        // New ADMIN can immediately log in via unified /auth/login
+        $this->postJson('/api/v1/auth/login', [
+            'email' => 'admin@nova-fest.test',
+            'password' => 'password123',
+        ])
+            ->assertOk()
+            ->assertJsonPath('user.role', 'ADMIN')
+            ->assertJsonPath('user.tenant_id', $novaId)
+            ->assertJsonPath('user.tenant_slug', 'nova-fest');
+
+        // Admin index contains the newly created admin
+        $this->withToken($superToken)
+            ->getJson("/api/v1/platform/tenants/{$novaId}/admins")
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.email', 'admin@nova-fest.test');
+    }
+
+    public function test_platform_tenant_admins_endpoints_enforce_super_admin_and_create_additional_admins(): void
+    {
+        $userToken = $this->loginTenant('luna-live', 'user1@luna-live.test');
+        $adminToken = $this->loginTenant('luna-live', 'admin@luna-live.test');
+        $superToken = $this->loginPlatform();
+
+        // USER & ADMIN rejected with 403 role-forbidden
+        foreach ([$userToken, $adminToken] as $token) {
+            $this->withToken($token)
+                ->getJson('/api/v1/platform/tenants/'.self::LUNA_ID.'/admins')
+                ->assertStatus(403)
+                ->assertJsonPath('type', 'https://ticketing.local/errors/role-forbidden');
+
+            $this->withToken($token)
+                ->postJson('/api/v1/platform/tenants/'.self::LUNA_ID.'/admins', [
+                    'name' => 'Unauthorized Admin',
+                    'email' => 'unauth@luna-live.test',
+                    'password' => 'password123',
+                ])
+                ->assertStatus(403)
+                ->assertJsonPath('type', 'https://ticketing.local/errors/role-forbidden');
+        }
+
+        // Unknown tenant -> 404 tenant-not-found
+        $unknownTenantId = (string) Str::uuid();
+        $this->withToken($superToken)
+            ->getJson("/api/v1/platform/tenants/{$unknownTenantId}/admins")
+            ->assertStatus(404)
+            ->assertJsonPath('type', 'https://ticketing.local/errors/tenant-not-found');
+
+        $this->withToken($superToken)
+            ->postJson("/api/v1/platform/tenants/{$unknownTenantId}/admins", [
+                'name' => 'Missing Tenant Admin',
+                'email' => 'missing@test.local',
+                'password' => 'password123',
+            ])
+            ->assertStatus(404)
+            ->assertJsonPath('type', 'https://ticketing.local/errors/tenant-not-found');
+
+        // Duplicate email across global namespace -> 409 email-already-registered
+        $this->withToken($superToken)
+            ->postJson('/api/v1/platform/tenants/'.self::LUNA_ID.'/admins', [
+                'name' => 'Duplicate User Email',
+                'email' => 'user1@luna-live.test',
+                'password' => 'password123',
+            ])
+            ->assertStatus(409)
+            ->assertJsonPath('type', 'https://ticketing.local/errors/email-already-registered');
+
+        // Valid creation of additional tenant ADMIN
+        Http::fake([
+            'http://events-service:8000/api/v1/internal/tenants/bootstrap' => Http::response(['data' => []], 200),
+        ]);
+
+        $created = $this->withToken($superToken)
+            ->postJson('/api/v1/platform/tenants/'.self::LUNA_ID.'/admins', [
+                'name' => 'Co Admin Luna',
+                'email' => 'co-admin@luna-live.test',
+                'password' => 'password123',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.email', 'co-admin@luna-live.test')
+            ->assertJsonPath('data.role', 'ADMIN')
+            ->assertJsonPath('data.tenant_id', self::LUNA_ID);
+
+        $this->assertArrayNotHasKey('password_hash', $created->json('data'));
+
+        $this->withToken($superToken)
+            ->getJson('/api/v1/platform/tenants/'.self::LUNA_ID.'/admins')
+            ->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.email', 'admin@luna-live.test')
+            ->assertJsonPath('data.1.email', 'co-admin@luna-live.test');
+
+        $this->postJson('/api/v1/auth/login', [
+            'email' => 'co-admin@luna-live.test',
+            'password' => 'password123',
+        ])->assertOk()->assertJsonPath('user.tenant_slug', 'luna-live');
+    }
+
+    public function test_organizers_proxy_requires_admin_auto_resolves_tenant_and_enforces_tenant_mismatch(): void
+    {
+        $userToken = $this->loginTenant('luna-live', 'user1@luna-live.test');
+        $adminToken = $this->loginTenant('luna-live', 'admin@luna-live.test');
+        $superToken = $this->loginPlatform();
+
+        // Unauthenticated -> 401
+        $this->getJson('/api/v1/organizers')->assertUnauthorized();
+
+        // USER & SUPER_ADMIN -> 403 role-forbidden
+        $this->withToken($userToken)
+            ->getJson('/api/v1/organizers')
+            ->assertStatus(403)
+            ->assertJsonPath('type', 'https://ticketing.local/errors/role-forbidden');
+
+        $this->withToken($superToken)
+            ->getJson('/api/v1/organizers')
+            ->assertStatus(403)
+            ->assertJsonPath('type', 'https://ticketing.local/errors/role-forbidden');
+
+        // ADMIN without X-Tenant-Slug auto-resolves tenant and proxies to events-service
+        Http::fake([
+            'http://events-service:8000/api/v1/organizers' => Http::response([
+                'data' => [
+                    [
+                        'id' => '10000000-0000-4000-8000-000000000010',
+                        'tenant_id' => self::LUNA_ID,
+                        'name' => 'Luna Live Entertainment',
+                        'contact_email' => 'admin@luna-live.test',
+                    ],
+                ],
+            ]),
+        ]);
+
+        $this->withToken($adminToken)
+            ->getJson('/api/v1/organizers')
+            ->assertOk()
+            ->assertJsonPath('data.0.tenant_id', self::LUNA_ID)
+            ->assertJsonPath('data.0.name', 'Luna Live Entertainment');
+
+        Http::assertSent(fn ($request) => $request->url() === 'http://events-service:8000/api/v1/organizers'
+            && $request->hasHeader('X-Tenant-Id', self::LUNA_ID)
+            && $request->hasHeader('X-Tenant-Slug', 'luna-live')
+            && $request->hasHeader('X-User-Role', 'ADMIN'));
+
+        // ADMIN with mismatched X-Tenant-Slug -> 403 tenant-mismatch (no downstream call)
+        Http::swap(new Factory());
+        Http::preventStrayRequests();
+        $this->withHeaders(['X-Tenant-Slug' => 'arena-pro'])
+            ->withToken($adminToken)
+            ->getJson('/api/v1/organizers')
+            ->assertStatus(403)
+            ->assertJsonPath('type', 'https://ticketing.local/errors/tenant-mismatch');
+
+        Http::assertNothingSent();
+    }
 }

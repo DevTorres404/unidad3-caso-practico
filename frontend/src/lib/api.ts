@@ -5,11 +5,13 @@ import type {
   Category,
   Envelope,
   EventStatus,
+  Organizer,
   Page,
   PlatformMetricsOverview,
   Problem,
   Section,
   Tenant,
+  TenantAdminSummary,
   TenantBranding,
   TenantMetricsDetail,
   TenantStatus,
@@ -82,7 +84,7 @@ const PROBLEM_MESSAGES: Record<string, string> = {
   "tenant-already-exists":
     "Ya existe una organización registrada con ese identificador (slug).",
   "email-already-registered":
-    "Ya existe una cuenta registrada con ese correo electrónico.",
+    "Ese correo electrónico ya está registrado en la plataforma.",
 };
 
 export async function api<T>(
@@ -389,22 +391,68 @@ export async function listPlatformTenants(): Promise<Tenant[]> {
   return response.data;
 }
 
+export interface CreateTenantAdminPayload {
+  name: string;
+  email: string;
+  password: string;
+}
+
 export interface CreateTenantPayload {
   slug: string;
   name: string;
   status?: TenantStatus;
   branding?: Partial<TenantBranding>;
+  admin?: CreateTenantAdminPayload;
 }
 
-export async function createPlatformTenant(
+export interface CreateTenantResponse {
+  data: Tenant;
+  admin?: TenantAdminSummary | null;
+}
+
+export function createPlatformTenant(
   payload: CreateTenantPayload,
-): Promise<Tenant> {
-  const response = await api<Envelope<Tenant>>("/platform/tenants", {
+): Promise<CreateTenantResponse> {
+  return api<CreateTenantResponse>("/platform/tenants", {
     method: "POST",
     authenticated: true,
     body: payload,
   });
+}
+
+export async function listPlatformTenantAdmins(
+  tenantId: string,
+): Promise<TenantAdminSummary[]> {
+  const response = await api<Envelope<TenantAdminSummary[]>>(
+    `/platform/tenants/${encodeURIComponent(tenantId)}/admins`,
+    { authenticated: true },
+  );
+  return Array.isArray(response?.data) ? response.data : [];
+}
+
+export async function createPlatformTenantAdmin(
+  tenantId: string,
+  payload: CreateTenantAdminPayload,
+): Promise<TenantAdminSummary> {
+  const response = await api<Envelope<TenantAdminSummary>>(
+    `/platform/tenants/${encodeURIComponent(tenantId)}/admins`,
+    {
+      method: "POST",
+      authenticated: true,
+      body: payload,
+    },
+  );
   return response.data;
+}
+
+export async function listOrganizers(
+  tenantSlug?: string | null,
+): Promise<Organizer[]> {
+  const response = await api<Envelope<Organizer[]>>("/organizers", {
+    authenticated: true,
+    tenantSlug: adminTenantSlug(tenantSlug),
+  });
+  return Array.isArray(response?.data) ? response.data : [];
 }
 
 export interface UpdateTenantPayload {

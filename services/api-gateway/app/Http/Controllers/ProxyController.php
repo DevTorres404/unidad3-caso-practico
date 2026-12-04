@@ -34,9 +34,15 @@ class ProxyController extends Controller
         return $this->__invoke($request, 'payments');
     }
 
+    public function proxyOrganizers(Request $request): Response
+    {
+        return $this->__invoke($request, 'organizers');
+    }
+
     public function __invoke(Request $request, string $path): Response
     {
         $service = match (true) {
+            ($path === 'organizers' && in_array($request->method(), ['GET', 'HEAD'], true)) => 'events',
             (bool) preg_match('#^events/'.self::UUID_PATTERN.'/(seats|availability/summary)$#D', $path) => 'availability',
             (bool) preg_match('#^events(?:/'.self::UUID_PATTERN.'(?:/sections(?:/'.self::UUID_PATTERN.')?)?)?$#D', $path) => 'events',
             (bool) preg_match('#^(payments(?:/'.self::UUID_PATTERN.')?|bookings/'.self::UUID_PATTERN.'/payments)$#D', $path) => 'payments',

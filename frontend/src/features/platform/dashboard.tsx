@@ -8,6 +8,11 @@ import {
   getPlatformMetricsOverview,
   updatePlatformTenant,
 } from "@/lib/api";
+import {
+  AdminCredentialsBanner,
+  AdminPasswordField,
+  type CreatedAdminCredentials,
+} from "./admin-credentials";
 import type { PlatformMetricsOverview, TenantStatus } from "@/lib/models";
 import { formatCurrencyCents, statusLabels } from "@/lib/rules";
 import { ErrorPanel, Loading } from "@/components/feedback";
@@ -46,9 +51,26 @@ export function PlatformDashboard() {
   const [name, setName] = useState("");
   const [primaryColor, setPrimaryColor] = useState("#0a56ea");
   const [tagline, setTagline] = useState("");
+  const [adminName, setAdminName] = useState("");
+  const [adminEmail, setAdminEmail] = useState("");
+  const [adminEmailEdited, setAdminEmailEdited] = useState(false);
+  const [adminPassword, setAdminPassword] = useState("");
+  const [createdCredentials, setCreatedCredentials] =
+    useState<CreatedAdminCredentials | null>(null);
   const [createBusy, setCreateBusy] = useState(false);
   const [createError, setCreateError] = useState<unknown>();
   const creating = useRef(false);
+
+  const resetCreateForm = useCallback(() => {
+    setSlug("");
+    setName("");
+    setTagline("");
+    setPrimaryColor("#0a56ea");
+    setAdminName("");
+    setAdminEmail("");
+    setAdminEmailEdited(false);
+    setAdminPassword("");
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -90,28 +112,51 @@ export function PlatformDashboard() {
     }
   }
 
+  function handleSlugChange(nextValue: string) {
+    const normalized = nextValue.toLowerCase();
+    setSlug(normalized);
+    if (!adminEmailEdited) {
+      const clean = normalized.trim();
+      setAdminEmail(clean ? `admin@${clean}.test` : "");
+    }
+  }
+
   async function submitCreate(e: FormEvent) {
     e.preventDefault();
     if (creating.current) return;
     creating.current = true;
     setCreateBusy(true);
     setCreateError(undefined);
+    const trimmedSlug = slug.trim().toLowerCase();
+    const trimmedName = name.trim();
+    const trimmedAdminName = adminName.trim();
+    const trimmedAdminEmail = adminEmail.trim().toLowerCase();
+    const rawAdminPassword = adminPassword;
     try {
-      await createPlatformTenant({
-        slug: slug.trim().toLowerCase(),
-        name: name.trim(),
+      const created = await createPlatformTenant({
+        slug: trimmedSlug,
+        name: trimmedName,
         status: "ACTIVE",
         branding: {
           primary_color: primaryColor.trim() || null,
           tagline: tagline.trim() || null,
           logo_url: null,
         },
+        admin: {
+          name: trimmedAdminName,
+          email: trimmedAdminEmail,
+          password: rawAdminPassword,
+        },
+      });
+      setCreatedCredentials({
+        organizationName: created.data.name ?? trimmedName,
+        organizationSlug: created.data.slug ?? trimmedSlug,
+        adminName: created.admin?.name ?? trimmedAdminName,
+        email: created.admin?.email ?? trimmedAdminEmail,
+        password: rawAdminPassword,
       });
       setCreateOpen(false);
-      setSlug("");
-      setName("");
-      setTagline("");
-      setPrimaryColor("#0a56ea");
+      resetCreateForm();
       refresh();
     } catch (err) {
       setCreateError(err);
@@ -150,6 +195,13 @@ export function PlatformDashboard() {
       </div>
 
       <ErrorPanel error={error || actionError} retry={refresh} />
+      {createdCredentials && (
+        <AdminCredentialsBanner
+          credentials={createdCredentials}
+          title="Organización y administrador inicial creados"
+          onDismiss={() => setCreatedCredentials(null)}
+        />
+      )}
       {loading && <Loading text="Recopilando métricas de los servicios…" />}
 
       {overview && (
@@ -341,10 +393,11 @@ export function PlatformDashboard() {
           if (!open && !createBusy) setCreateOpen(false);
         }}
       >
-        <DialogContent>
+        <DialogContent className="sm:max-w-lg">
           <DialogTitle>Crear nueva organización</DialogTitle>
           <DialogDescription>
-            Registra un nuevo inquilino (tenant) activo en la plataforma.
+            Registra un nuevo inquilino (tenant) activo junto con su
+            administrador inicial.
           </DialogDescription>
           <form onSubmit={submitCreate}>
             <fieldset disabled={createBusy}>
@@ -363,7 +416,7 @@ export function PlatformDashboard() {
                 Identificador (slug)
                 <input
                   value={slug}
-                  onChange={(e) => setSlug(e.target.value.toLowerCase())}
+                  onChange={(e) => handleSlugChange(e.target.value)}
                   placeholder="teatro-sol"
                   pattern="^[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])$"
                   minLength={3}
@@ -390,6 +443,43 @@ export function PlatformDashboard() {
                     maxLength={200}
                   />
                 </label>
+              </div>
+              <div className="border-t pt-4">
+                <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-600">
+                  Credenciales del administrador inicial
+                </p>
+                <div className="grid gap-3.5">
+                  <label>
+                    Nombre del administrador
+                    <input
+                      value={adminName}
+                      onChange={(e) => setAdminName(e.target.value)}
+                      placeholder="Admin RockStar"
+                      minLength={2}
+                      maxLength={120}
+                      required
+                    />
+                  </label>
+                  <label>
+                    Correo de acceso
+                    <input
+                      type="email"
+                      value={adminEmail}
+                      onChange={(e) => {
+                        setAdminEmailEdited(true);
+                        setAdminEmail(e.target.value);
+                      }}
+                      placeholder="admin@teatro-sol.test"
+                      maxLength={180}
+                      required
+                    />
+                  </label>
+                  <AdminPasswordField
+                    label="Contraseña inicial"
+                    value={adminPassword}
+                    onChange={setAdminPassword}
+                  />
+                </div>
               </div>
             </fieldset>
             <ErrorPanel error={createError} />

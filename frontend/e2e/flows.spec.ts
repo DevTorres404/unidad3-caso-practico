@@ -217,23 +217,33 @@ test.describe("Unified marketplace end-to-end flows against live stack", () => {
       .click();
     await expect(page).toHaveURL(/\/platform$/);
 
-    // Create a temporary tenant, suspend it, and reactivate it
+    // Create a temporary tenant with initial admin credentials, suspend it, reactivate it, then leave it suspended for cleanup
     const slug = `e2e-org-${Date.now().toString().slice(-6)}`;
-    await page.getByRole("button", { name: "Crear organización" }).click();
-    await page.getByLabel("Nombre visible").fill("E2E Stage Org");
-    await page.getByLabel("Identificador (slug)").fill(slug);
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "Crear organización" })
-      .click();
-
     const tempRow = page.locator("tr", { hasText: slug });
-    await expect(tempRow).toBeVisible();
-    await expect(tempRow.getByText("Activo")).toBeVisible();
-    await tempRow.getByRole("button", { name: "Suspender" }).click();
-    await expect(tempRow.getByText("Suspendido")).toBeVisible();
-    await tempRow.getByRole("button", { name: "Activar" }).click();
-    await expect(tempRow.getByText("Activo")).toBeVisible();
+    try {
+      await page.getByRole("button", { name: "Crear organización" }).click();
+      await page.getByLabel("Nombre visible").fill("E2E Stage Org");
+      await page.getByLabel("Identificador (slug)").fill(slug);
+      await page.getByLabel("Nombre del administrador").fill("E2E Stage Admin");
+      await page.getByLabel("Correo de acceso").fill(`admin@${slug}.test`);
+      await page.getByLabel("Contraseña inicial").fill("StagePass2026!");
+      await page
+        .getByRole("dialog")
+        .getByRole("button", { name: "Crear organización" })
+        .click();
+
+      await expect(tempRow).toBeVisible();
+      await expect(tempRow.getByText("Activo")).toBeVisible();
+      await tempRow.getByRole("button", { name: "Suspender" }).click();
+      await expect(tempRow.getByText("Suspendido")).toBeVisible();
+      await tempRow.getByRole("button", { name: "Activar" }).click();
+      await expect(tempRow.getByText("Activo")).toBeVisible();
+    } finally {
+      if (await tempRow.getByRole("button", { name: "Suspender" }).isVisible()) {
+        await tempRow.getByRole("button", { name: "Suspender" }).click();
+        await expect(tempRow.getByText("Suspendido")).toBeVisible();
+      }
+    }
 
     // Suspend arena-pro temporarily and verify unauthenticated / excludes its events and badge
     const arenaRow = page.locator("tr", { hasText: "arena-pro" });
@@ -262,6 +272,175 @@ test.describe("Unified marketplace end-to-end flows against live stack", () => {
       if (await arenaRow.getByRole("button", { name: "Activar" }).isVisible()) {
         await arenaRow.getByRole("button", { name: "Activar" }).click();
         await expect(arenaRow.getByText("Activo")).toBeVisible();
+      }
+    }
+  });
+
+  test("SUPER_ADMIN onboards organization with ADMIN credentials, new ADMIN publishes event with bootstrapped organizer, and marketplace / displays it", async ({
+    page,
+    browser,
+  }) => {
+    const suffix = `${Date.now().toString().slice(-6)}`;
+    const orgName = `Teatro Sol ${suffix}`;
+    const orgSlug = `e2e-sol-${suffix}`;
+    const adminName = `Admin Sol ${suffix}`;
+    const adminEmail = `admin@${orgSlug}.test`;
+    const adminPassword = `SolPass!${suffix}`;
+    const eventTitle = `Noche Acústica Sol ${suffix}`;
+
+    const formatEcuadorLocalInput = (msFromNow: number) =>
+      new Date(Date.now() + msFromNow - 5 * 3600000).toISOString().slice(0, 16);
+    const startsAtInput = formatEcuadorLocalInput(2 * 24 * 3600000);
+    const endsAtInput = formatEcuadorLocalInput(
+      2 * 24 * 3600000 + 3 * 3600000,
+    );
+
+    let tenantCreated = false;
+
+    try {
+      // 1. SUPER_ADMIN logs in at /ingresar -> /platform -> creates organization with initial ADMIN credentials
+      await page.goto("/ingresar");
+      await page
+        .getByRole("button", { name: /superadmin@platform\.local/ })
+        .click();
+      await page
+        .getByRole("button", { name: "Iniciar sesión", exact: true })
+        .click();
+      await expect(page).toHaveURL(/\/platform$/);
+
+      await page.getByRole("button", { name: "Crear organización" }).click();
+      await page.getByLabel("Nombre visible").fill(orgName);
+      await page.getByLabel("Identificador (slug)").fill(orgSlug);
+      await page.getByLabel("Nombre del administrador").fill(adminName);
+      await page.getByLabel("Correo de acceso").fill(adminEmail);
+      await page.getByLabel("Contraseña inicial").fill(adminPassword);
+      await page
+        .getByRole("dialog")
+        .getByRole("button", { name: "Crear organización" })
+        .click();
+
+      const orgRow = page.locator("tr", { hasText: orgSlug });
+      await expect(orgRow).toBeVisible();
+      await expect(orgRow.getByText("Activo")).toBeVisible();
+      tenantCreated = true;
+
+      const credentialsBanner = page.getByRole("status").filter({
+        hasText: "Organización y administrador inicial creados",
+      });
+      await expect(credentialsBanner).toBeVisible();
+      await expect(credentialsBanner).toContainText(orgName);
+      await expect(credentialsBanner).toContainText(orgSlug);
+      await expect(credentialsBanner).toContainText(adminEmail);
+      await expect(credentialsBanner).toContainText(adminPassword);
+
+      // 2. Log out and sign in at /ingresar with the brand-new organization's ADMIN credentials
+      await page
+        .getByRole("button", { name: "Cerrar sesión de plataforma" })
+        .click();
+      await expect(page).toHaveURL(/\/ingresar(?:\?.*)?$/);
+
+      await page.getByLabel("Correo electrónico").fill(adminEmail);
+      await page.getByLabel("Contraseña", { exact: true }).fill(adminPassword);
+      await page
+        .getByRole("button", { name: "Iniciar sesión", exact: true })
+        .click();
+      await expect(page).toHaveURL(/\/admin$/);
+      await expect(page.locator(".admin-sidebar")).toContainText(orgName);
+
+      // 3. Navigate to /admin/eventos/nuevo, verify bootstrapped organizer is pre-selected, create event, add section, and publish
+      await page.goto("/admin/eventos/nuevo");
+      const organizerSelect = page.getByLabel("Organizador");
+      await expect(organizerSelect).toHaveValue(/.+/);
+      await expect(
+        organizerSelect.locator("option:checked"),
+      ).toContainText(orgName);
+
+      await page.getByLabel("Nombre del evento").fill(eventTitle);
+      await page.getByLabel("Nombre del recinto").fill("Teatro Sol Central");
+      await page.getByLabel("Dirección").fill("Av. Amazonas 450");
+      await page.getByLabel("Fecha y hora de inicio").fill(startsAtInput);
+      await page.getByLabel("Fecha y hora de finalización").fill(endsAtInput);
+      await page.getByRole("button", { name: "Crear borrador" }).click();
+
+      await expect(page).toHaveURL(/\/admin\/eventos\/[0-9a-f-]+$/);
+      await expect(page.getByRole("heading", { name: eventTitle })).toBeVisible();
+
+      await page.getByRole("button", { name: "Agregar localidad" }).click();
+      await page.getByLabel("Nombre de la localidad").fill("Platea VIP");
+      await page.getByLabel("Precio en USD").fill("45.00");
+      await page.getByRole("button", { name: "Guardar localidad" }).click();
+
+      await expect(
+        page.locator(".section-list-item", { hasText: "Platea VIP" }),
+      ).toBeVisible();
+
+      await page
+        .getByRole("button", { name: "Publicar evento" })
+        .first()
+        .click();
+      await expect(
+        page.getByRole("status").filter({ hasText: "Evento publicado." }),
+      ).toBeVisible();
+      await expect(
+        page.locator(".section-heading .status-published"),
+      ).toHaveText("Publicado");
+
+      // 4. Log out, visit /, and verify the newly published event appears with the new organization's badge
+      await page
+        .getByRole("button", { name: "Cerrar sesión", exact: true })
+        .click();
+      await expect(page).toHaveURL(/\/ingresar(?:\?.*)?$/);
+
+      await page.goto("/");
+      await expect(
+        page.getByRole("button", { name: new RegExp(orgName) }),
+      ).toBeVisible();
+      const publishedCard = page.locator(".event-card", {
+        hasText: eventTitle,
+      });
+      await expect(publishedCard).toBeVisible();
+      await expect(publishedCard).toContainText(orgName);
+    } finally {
+      if (tenantCreated) {
+        // 5. Clean up by suspending the E2E-created tenant so / stays tidy with Luna Live and Arena Pro
+        const cleanupContext = await browser.newContext();
+        const cleanupPage = await cleanupContext.newPage();
+        try {
+          await cleanupPage.goto("/ingresar");
+          await cleanupPage
+            .getByRole("button", { name: /superadmin@platform\.local/ })
+            .click();
+          await cleanupPage
+            .getByRole("button", { name: "Iniciar sesión", exact: true })
+            .click();
+          await expect(cleanupPage).toHaveURL(/\/platform$/);
+
+          const cleanupRow = cleanupPage.locator("tr", { hasText: orgSlug });
+          await expect(cleanupRow).toBeVisible();
+          if (
+            await cleanupRow
+              .getByRole("button", { name: "Suspender" })
+              .isVisible()
+          ) {
+            await cleanupRow
+              .getByRole("button", { name: "Suspender" })
+              .click();
+            await expect(cleanupRow.getByText("Suspendido")).toBeVisible();
+          }
+
+          await cleanupPage
+            .getByRole("button", { name: "Cerrar sesión de plataforma" })
+            .click();
+          await cleanupPage.goto("/");
+          await expect(
+            cleanupPage.getByRole("heading", { name: eventTitle }),
+          ).toHaveCount(0);
+          await expect(
+            cleanupPage.getByRole("button", { name: new RegExp(orgName) }),
+          ).toHaveCount(0);
+        } finally {
+          await cleanupContext.close();
+        }
       }
     }
   });

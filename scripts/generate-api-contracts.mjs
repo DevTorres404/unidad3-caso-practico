@@ -39,6 +39,7 @@ const createTenantBody = {
   name: 'string',
   status: '?ACTIVE|SUSPENDED',
   branding: '?object',
+  admin: '?ref:CreateTenantAdminInput',
 };
 
 const updateTenantBody = {
@@ -63,6 +64,8 @@ const serviceContracts = {
     ['post', '/events/{eventId}/sections', 'Create event section (ADMIN)', sectionBody, 'tenant_admin', {}, null, ['Sections']],
     ['put', '/events/{eventId}/sections/{sectionId}', 'Update event section (ADMIN)', sectionBody, 'tenant_admin', {}, null, ['Sections']],
     ['delete', '/events/{eventId}/sections/{sectionId}', 'Delete event section (ADMIN)', null, 'tenant_admin', {}, null, ['Sections']],
+    ['get', '/organizers', 'List organizers for active tenant (ADMIN only, auto-resolved from ADMIN token if X-Tenant-Slug omitted)', null, 'tenant_admin', {}, 'Organizer', ['Organizers']],
+    ['post', '/internal/tenants/bootstrap', 'Idempotently create the default organizer for an onboarded tenant under RLS', { name: 'string', contact_email: 'email' }, 'internal', {}, 'Organizer', ['Organizers Internal']],
     ['get', '/internal/marketplace/events', 'Internal marketplace non-PII published events across active tenants (SECURITY DEFINER)', null, 'internal_marketplace', { tenant_ids: 'uuid[]', category: 'CONCERT|SPORTS|SHOW', search: 'string', page: 'integer', per_page: 'integer' }, null, ['Marketplace Internal']],
     ['get', '/internal/marketplace/events/{eventId}/tenant', 'Internal lookup of owning tenant_id for an eventId', null, 'internal_marketplace', {}, null, ['Marketplace Internal']],
     ['get', '/internal/marketplace/events/{eventId}/sections', 'Internal lookup of event sections across tenants', null, 'internal_marketplace', {}, null, ['Marketplace Internal']],
@@ -110,8 +113,10 @@ const gatewayOnlyRoutes = [
   ['get', '/users/{userId}/bookings', 'Consolidated cross-tenant booking history for global USER owner (enriched with tenant metadata)', null, 'marketplace_user', {}, null, ['Bookings']],
   ['post', '/platform/auth/login', 'Platform SUPER_ADMIN login alias (superadmin@platform.local)', { email: 'string', password: 'string' }, 'platform_public', {}, 'AuthSession', ['Platform Admin']],
   ['get', '/platform/tenants', 'List all registered tenants (SUPER_ADMIN)', null, 'platform_admin', {}, 'Tenant', ['Platform Admin']],
-  ['post', '/platform/tenants', 'Create a new tenant (SUPER_ADMIN)', createTenantBody, 'platform_admin', {}, 'Tenant', ['Platform Admin']],
+  ['post', '/platform/tenants', 'Create a new tenant with optional initial ADMIN credentials and default organizer bootstrap (SUPER_ADMIN)', createTenantBody, 'platform_admin', {}, 'CreateTenantResponse', ['Platform Admin']],
   ['patch', '/platform/tenants/{tenantId}', 'Update tenant metadata or status ACTIVE/SUSPENDED (SUPER_ADMIN)', updateTenantBody, 'platform_admin', {}, 'Tenant', ['Platform Admin']],
+  ['get', '/platform/tenants/{tenantId}/admins', 'List ADMIN accounts registered for a tenant without password hashes (SUPER_ADMIN)', null, 'platform_admin', {}, 'TenantAdminSummary', ['Platform Admin']],
+  ['post', '/platform/tenants/{tenantId}/admins', 'Provision an additional ADMIN account for an existing tenant and ensure default organizer bootstrap (SUPER_ADMIN)', { name: 'string', email: 'email', password: 'string' }, 'platform_admin', {}, 'TenantAdminSummary', ['Platform Admin']],
   ['get', '/platform/metrics/overview', 'Global platform metrics and per-tenant breakdown (SUPER_ADMIN)', null, 'platform_admin', {}, 'PlatformMetricsOverview', ['Platform Admin']],
   ['get', '/platform/tenants/{tenantId}/metrics', 'Detailed platform metrics for a single tenant (SUPER_ADMIN)', null, 'platform_admin', {}, 'TenantMetricsDetail', ['Platform Admin']],
 ];
@@ -140,6 +145,48 @@ const schemas = {
       name: { type: 'string', example: 'Luna Live Entertainment' },
       status: { type: 'string', enum: ['ACTIVE', 'SUSPENDED'] },
       branding: { type: 'object' },
+    },
+  },
+  CreateTenantAdminInput: {
+    type: 'object',
+    required: ['email', 'password'],
+    properties: {
+      name: { type: 'string', nullable: true, example: 'Admin Teatro Sol' },
+      email: { type: 'string', format: 'email', example: 'admin@teatro-sol.test' },
+      password: { type: 'string', example: 'SolPass2026!' },
+    },
+  },
+  TenantAdminSummary: {
+    type: 'object',
+    required: ['id', 'name', 'email', 'role', 'tenant_id', 'tenant_slug'],
+    properties: {
+      id: { type: 'string', format: 'uuid' },
+      name: { type: 'string', example: 'Admin Teatro Sol' },
+      email: { type: 'string', format: 'email', example: 'admin@teatro-sol.test' },
+      role: { type: 'string', enum: ['ADMIN'] },
+      tenant_id: { type: 'string', format: 'uuid', nullable: true },
+      tenant_slug: { type: 'string', nullable: true, example: 'teatro-sol' },
+      tenant_name: { type: 'string', nullable: true, example: 'Teatro Sol' },
+      created_at: { type: 'string', format: 'date-time', nullable: true },
+    },
+  },
+  CreateTenantResponse: {
+    type: 'object',
+    required: ['data'],
+    description: 'Created tenant record along with optional initial TenantAdminSummary when admin credentials were provided.',
+    properties: {
+      data: { $ref: '#/components/schemas/Tenant' },
+      admin: { $ref: '#/components/schemas/TenantAdminSummary' },
+    },
+  },
+  Organizer: {
+    type: 'object',
+    required: ['id', 'tenant_id', 'name', 'contact_email'],
+    properties: {
+      id: { type: 'string', format: 'uuid' },
+      tenant_id: { type: 'string', format: 'uuid' },
+      name: { type: 'string', example: 'Teatro Sol' },
+      contact_email: { type: 'string', format: 'email', nullable: true, example: 'admin@teatro-sol.test' },
     },
   },
   AuthUser: {
@@ -292,10 +339,14 @@ const list = (values) => '[' + values.map(quote).join(', ') + ']';
 
 function phpSchemaArgs(type) {
   const normalized = type.replace(/^\?/, '');
+  if (normalized.startsWith('ref:')) {
+    const schemaName = normalized.slice(4);
+    return `ref: ${quote(`#/components/schemas/${schemaName}`)}`;
+  }
   if (normalized === 'uuid[]') {
     return "type: 'array', minItems: 1, maxItems: 10, items: new OA\\Items(type: 'string', format: 'uuid')";
   }
-  if (normalized === 'uuid' || normalized === 'date-time') {
+  if (normalized === 'uuid' || normalized === 'date-time' || normalized === 'email') {
     return `type: 'string', format: ${quote(normalized)}`;
   }
   if (normalized === 'integer') {
@@ -312,10 +363,14 @@ function phpSchemaArgs(type) {
 
 function jsonSchema(value) {
   const type = value.replace(/^\?/, '');
+  if (type.startsWith('ref:')) {
+    const schemaName = type.slice(4);
+    return { $ref: `#/components/schemas/${schemaName}` };
+  }
   if (type === 'uuid[]') {
     return { type: 'array', minItems: 1, maxItems: 10, items: { type: 'string', format: 'uuid' } };
   }
-  if (type === 'uuid' || type === 'date-time') {
+  if (type === 'uuid' || type === 'date-time' || type === 'email') {
     return { type: 'string', format: type };
   }
   if (type === 'integer') {
@@ -366,10 +421,11 @@ function renderPhpSchemas(schemaMap) {
 
 function responseCodesFor(method, route, access) {
   const isIdempotent = access === 'tenant_customer_idempotent';
-  const success = method === 'post' && (route === '/events' || route.endsWith('/sections') || route === '/auth/register' || route === '/platform/tenants' || isIdempotent) ? 201 : 200;
+  const isBootstrap = route === '/internal/tenants/bootstrap';
+  const success = method === 'post' && (route === '/events' || route.endsWith('/sections') || route === '/auth/register' || route === '/platform/tenants' || route.endsWith('/admins') || isBootstrap || isIdempotent) ? 201 : 200;
   const codes = [success];
   if (method === 'delete') codes.push(204);
-  if (isIdempotent) codes.push(200);
+  if (isIdempotent || isBootstrap) codes.push(200);
   codes.push(400, 401, 403, 404, 409, 422, 503);
   return { success, codes: [...new Set(codes)] };
 }
@@ -385,7 +441,7 @@ function errorDescription(code) {
     case 404:
       return 'RFC 7807 Problem Details (tenant-not-found, resource-not-found)';
     case 409:
-      return 'RFC 7807 Problem Details (conflict, idempotency-conflict)';
+      return 'RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)';
     case 422:
       return 'RFC 7807 Problem Details (validation-failed)';
     case 503:

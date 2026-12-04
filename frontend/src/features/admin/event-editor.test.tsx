@@ -119,4 +119,78 @@ describe("Admin event editor", () => {
     );
     await screen.findByText("El evento quedó cancelado.");
   });
+
+  it("fetches /organizers and pre-selects the bootstrapped organizer when 0 events exist", async () => {
+    navigation.params = {};
+    const bootstrappedOrganizerId = "org-bootstrapped-1";
+    const fetcher = vi
+      .fn()
+      .mockImplementation(async (url: string, options?: RequestInit) => {
+        if (url.endsWith("/organizers")) {
+          return Response.json({
+            data: [
+              {
+                id: bootstrappedOrganizerId,
+                tenant_id: adminSession.user.tenant_id,
+                name: "RockStar Producciones",
+                contact_email: "admin@rockstar.test",
+              },
+            ],
+          });
+        }
+        if (url.includes("/events?page=1")) {
+          return Response.json({
+            data: [],
+            meta: { total: 0, current_page: 1, last_page: 1 },
+          });
+        }
+        if (options?.method === "POST") {
+          const body = JSON.parse(String(options.body));
+          return Response.json({
+            data: { ...event, ...body, id: "evt-new-1", status: "DRAFT" },
+          });
+        }
+        return Response.json({ data: event });
+      });
+    vi.stubGlobal("fetch", fetcher);
+
+    render(<EventEditor />);
+
+    await screen.findByRole("option", { name: "RockStar Producciones" });
+    const organizerSelect = screen.getByLabelText(
+      "Organizador",
+    ) as HTMLSelectElement;
+    expect(organizerSelect.value).toBe(bootstrappedOrganizerId);
+
+    fireEvent.change(screen.getByLabelText("Nombre del evento"), {
+      target: { value: "Primer Evento" },
+    });
+    fireEvent.change(screen.getByLabelText("Nombre del recinto"), {
+      target: { value: "Coliseo" },
+    });
+    fireEvent.change(screen.getByLabelText("Dirección"), {
+      target: { value: "Av. Principal 100" },
+    });
+    fireEvent.change(screen.getByLabelText("Fecha y hora de inicio"), {
+      target: { value: "2027-02-10T19:00" },
+    });
+    fireEvent.change(screen.getByLabelText("Fecha y hora de finalización"), {
+      target: { value: "2027-02-10T22:00" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Crear borrador" }));
+
+    await waitFor(() =>
+      expect(navigation.router.replace).toHaveBeenCalledWith(
+        "/admin/eventos/evt-new-1",
+      ),
+    );
+    const postCall = fetcher.mock.calls.find(
+      ([, options]) => options?.method === "POST",
+    );
+    expect(JSON.parse(String(postCall?.[1]?.body))).toMatchObject({
+      title: "Primer Evento",
+      organizer_id: bootstrappedOrganizerId,
+      status: "DRAFT",
+    });
+  });
 });

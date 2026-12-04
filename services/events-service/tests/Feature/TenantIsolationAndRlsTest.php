@@ -328,6 +328,128 @@ class TenantIsolationAndRlsTest extends TestCase
             ->assertNotFound();
     }
 
+    public function test_internal_tenant_bootstrap_creates_organizer_idempotently_under_rls_and_requires_internal_token_and_tenant_context(): void
+    {
+        // Missing X-Tenant-Id -> 400 tenant-required
+        $this->withHeaders(['X-Internal-Service-Token' => self::INTERNAL_TOKEN])
+            ->postJson('/api/v1/internal/tenants/bootstrap', [
+                'name' => 'Nova Fest',
+                'contact_email' => 'admin@nova-fest.test',
+            ])
+            ->assertStatus(400)
+            ->assertJsonPath('type', 'https://ticketing.local/errors/tenant-required');
+
+        $this->flushHeaders();
+
+        // Missing internal token -> 403
+        $this->withHeaders(['X-Tenant-Id' => self::TENANT_A])
+            ->postJson('/api/v1/internal/tenants/bootstrap', [
+                'name' => 'Nova Fest',
+                'contact_email' => 'admin@nova-fest.test',
+            ])
+            ->assertForbidden();
+
+        $this->flushHeaders();
+
+        // Invalid payload -> 422
+        $this->withHeaders([
+            'X-Internal-Service-Token' => self::INTERNAL_TOKEN,
+            'X-Tenant-Id' => self::TENANT_A,
+        ])->postJson('/api/v1/internal/tenants/bootstrap', [
+            'name' => '',
+            'contact_email' => 'not-an-email',
+        ])->assertUnprocessable();
+
+        // First bootstrap creates organizer (201)
+        $first = $this->withHeaders([
+            'X-Internal-Service-Token' => self::INTERNAL_TOKEN,
+            'X-Tenant-Id' => self::TENANT_A,
+        ])->postJson('/api/v1/internal/tenants/bootstrap', [
+            'name' => 'Nova Fest',
+            'contact_email' => 'Admin@Nova-Fest.test',
+        ])
+            ->assertCreated()
+            ->assertJsonPath('data.tenant_id', self::TENANT_A)
+            ->assertJsonPath('data.name', 'Nova Fest')
+            ->assertJsonPath('data.contact_email', 'admin@nova-fest.test');
+
+        $organizerId = (string) $first->json('data.id');
+        $this->assertNotSame('', $organizerId);
+
+        // Second bootstrap for the same tenant is idempotent (200) and returns the same organizer
+        $this->withHeaders([
+            'X-Internal-Service-Token' => self::INTERNAL_TOKEN,
+            'X-Tenant-Id' => self::TENANT_A,
+        ])->postJson('/api/v1/internal/tenants/bootstrap', [
+            'name' => 'Nova Fest Secondary',
+            'contact_email' => 'other@nova-fest.test',
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.id', $organizerId)
+            ->assertJsonPath('data.tenant_id', self::TENANT_A);
+
+        /** @var TenantContext $tenantContext */
+        $tenantContext = $this->app->make(TenantContext::class);
+        $tenantContext->runAs(self::TENANT_A, function (): void {
+            $this->assertSame(1, Organizer::query()->count());
+        });
+
+        // Bootstrap for Tenant B creates an isolated organizer (201)
+        $this->withHeaders([
+            'X-Internal-Service-Token' => self::INTERNAL_TOKEN,
+            'X-Tenant-Id' => self::TENANT_B,
+        ])->postJson('/api/v1/internal/tenants/bootstrap', [
+            'name' => 'Arena Pro',
+            'contact_email' => 'admin@arena-pro.test',
+        ])
+            ->assertCreated()
+            ->assertJsonPath('data.tenant_id', self::TENANT_B);
+    }
+
+    public function test_organizers_endpoint_returns_only_active_tenant_organizers_ordered_by_name_under_rls(): void
+    {
+        $this->getJson('/api/v1/organizers')
+            ->assertStatus(400)
+            ->assertJsonPath('type', 'https://ticketing.local/errors/tenant-required');
+
+        /** @var TenantContext $tenantContext */
+        $tenantContext = $this->app->make(TenantContext::class);
+
+        $tenantContext->runAs(self::TENANT_A, static function (): void {
+            Organizer::query()->create([
+                'tenant_id' => self::TENANT_A,
+                'name' => 'Zeta Productions',
+                'contact_email' => 'zeta@luna-live.test',
+            ]);
+            Organizer::query()->create([
+                'tenant_id' => self::TENANT_A,
+                'name' => 'Alpha Concerts',
+                'contact_email' => 'alpha@luna-live.test',
+            ]);
+        });
+
+        $tenantContext->runAs(self::TENANT_B, static function (): void {
+            Organizer::query()->create([
+                'tenant_id' => self::TENANT_B,
+                'name' => 'Beta Arena',
+                'contact_email' => 'beta@arena-pro.test',
+            ]);
+        });
+
+        $this->withHeaders(['X-Tenant-Id' => self::TENANT_A])
+            ->getJson('/api/v1/organizers')
+            ->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.name', 'Alpha Concerts')
+            ->assertJsonPath('data.1.name', 'Zeta Productions');
+
+        $this->withHeaders(['X-Tenant-Id' => self::TENANT_B])
+            ->getJson('/api/v1/organizers')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.name', 'Beta Arena');
+    }
+
     private function seedPublishedEvent(
         TenantContext $tenantContext,
         string $tenantId,

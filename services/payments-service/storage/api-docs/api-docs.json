@@ -191,7 +191,7 @@
                         }
                     },
                     "409": {
-                        "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+                        "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -345,7 +345,7 @@
                         }
                     },
                     "409": {
-                        "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+                        "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -492,7 +492,7 @@
                         }
                     },
                     "409": {
-                        "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+                        "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -597,7 +597,7 @@
                         }
                     },
                     "409": {
-                        "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+                        "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -706,7 +706,7 @@
                         }
                     },
                     "409": {
-                        "description": "RFC 7807 Problem Details (conflict, idempotency-conflict)",
+                        "description": "RFC 7807 Problem Details (conflict, idempotency-conflict, tenant-already-exists, email-already-registered)",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -817,6 +817,137 @@
                     },
                     "branding": {
                         "type": "object"
+                    }
+                },
+                "type": "object"
+            },
+            "CreateTenantAdminInput": {
+                "required": [
+                    "email",
+                    "password"
+                ],
+                "properties": {
+                    "name": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "example": "Admin Teatro Sol"
+                    },
+                    "email": {
+                        "type": "string",
+                        "format": "email",
+                        "example": "admin@teatro-sol.test"
+                    },
+                    "password": {
+                        "type": "string",
+                        "example": "SolPass2026!"
+                    }
+                },
+                "type": "object"
+            },
+            "TenantAdminSummary": {
+                "required": [
+                    "id",
+                    "name",
+                    "email",
+                    "role",
+                    "tenant_id",
+                    "tenant_slug"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string",
+                        "example": "Admin Teatro Sol"
+                    },
+                    "email": {
+                        "type": "string",
+                        "format": "email",
+                        "example": "admin@teatro-sol.test"
+                    },
+                    "role": {
+                        "type": "string",
+                        "enum": [
+                            "ADMIN"
+                        ]
+                    },
+                    "tenant_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "uuid"
+                    },
+                    "tenant_slug": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "example": "teatro-sol"
+                    },
+                    "tenant_name": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "example": "Teatro Sol"
+                    },
+                    "created_at": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time"
+                    }
+                },
+                "type": "object"
+            },
+            "CreateTenantResponse": {
+                "description": "Created tenant record along with optional initial TenantAdminSummary when admin credentials were provided.",
+                "required": [
+                    "data"
+                ],
+                "properties": {
+                    "data": {
+                        "$ref": "#/components/schemas/Tenant"
+                    },
+                    "admin": {
+                        "$ref": "#/components/schemas/TenantAdminSummary"
+                    }
+                },
+                "type": "object"
+            },
+            "Organizer": {
+                "required": [
+                    "id",
+                    "tenant_id",
+                    "name",
+                    "contact_email"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "tenant_id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string",
+                        "example": "Teatro Sol"
+                    },
+                    "contact_email": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "email",
+                        "example": "admin@teatro-sol.test"
                     }
                 },
                 "type": "object"

@@ -212,6 +212,29 @@ class TenantRegistryService
         return $this->update($tenantId, ['status' => $status]);
     }
 
+    public function delete(string $tenantId): void
+    {
+        $this->withWriteLock(function () use ($tenantId): void {
+            $normalizedId = trim($tenantId);
+            if ($normalizedId === '' || ! Str::isUuid($normalizedId)) {
+                return;
+            }
+
+            $tenant = Cache::get($this->idKey($normalizedId));
+            if (is_array($tenant) && isset($tenant['slug']) && is_string($tenant['slug'])) {
+                Cache::forget($this->slugKey($tenant['slug']));
+            }
+
+            Cache::forget($this->idKey($normalizedId));
+
+            $index = array_values(array_filter(
+                $this->readIndex(),
+                static fn (string $id): bool => $id !== $normalizedId,
+            ));
+            Cache::forever(self::INDEX_KEY, $index);
+        });
+    }
+
     public function slugKey(string $slug): string
     {
         return 'gateway:tenants:slug:'.strtolower(trim($slug));

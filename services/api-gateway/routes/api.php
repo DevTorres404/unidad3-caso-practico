@@ -29,8 +29,13 @@ Route::prefix('v1')->middleware(['block.internal', 'tenant.resolve', 'simulated.
     Route::get('/platform/tenants', [PlatformTenantController::class, 'index']);
     Route::post('/platform/tenants', [PlatformTenantController::class, 'store']);
     Route::patch('/platform/tenants/{tenantId}', [PlatformTenantController::class, 'update']);
+    Route::get('/platform/tenants/{tenantId}/admins', [PlatformTenantController::class, 'admins'])->whereUuid('tenantId');
+    Route::post('/platform/tenants/{tenantId}/admins', [PlatformTenantController::class, 'storeAdmin'])->whereUuid('tenantId');
     Route::get('/platform/metrics/overview', [PlatformMetricsController::class, 'overview']);
     Route::get('/platform/tenants/{tenantId}/metrics', [PlatformMetricsController::class, 'tenant']);
+
+    // Tenant ADMIN organizer directory
+    Route::match(['GET', 'HEAD'], '/organizers', [ProxyController::class, 'proxyOrganizers']);
 
     // Purchase mutations guarded by role.customer
     Route::post('/bookings', [ProxyController::class, 'proxyBookings'])

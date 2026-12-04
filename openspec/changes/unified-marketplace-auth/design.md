@@ -1,6 +1,6 @@
 # Diseño Técnico: `unified-marketplace-auth`
 
-Este documento detalla la arquitectura técnica lista para implementación de `unified-marketplace-auth`, cumpliendo normativamente con `openspec/specs/tenant-isolation/spec.md` (`REQ-TNT-01` a `REQ-TNT-16`) y preservando la base multitenant con PostgreSQL RLS de `multitenant-support`.
+Este documento detalla la arquitectura técnica lista para implementación de `unified-marketplace-auth`, cumpliendo normativamente con `openspec/specs/tenant-isolation/spec.md` (`REQ-TNT-01` a `REQ-TNT-17`) y preservando la base multitenant con PostgreSQL RLS de `multitenant-support`.
 
 ---
 
@@ -584,3 +584,30 @@ sequenceDiagram
   - Navegación exclusiva: «Monitoreo Global» (`/platform`) y «Cerrar sesión». **Cero `TenantSwitcher`, cero enlace a `/` o `/admin`.**
 - **`frontend/src/proxy.ts`:**
   - Se retira el rewrite implícito hacia `/t/{slug}...` por subdominio; las solicitudes mantienen sus rutas canónicas `/`, `/eventos/[id]`, `/admin/*`, `/platform/*` (opcionalmente si el host tiene un subdominio de tenant `{slug}.localhost`, se puede redirigir `/` a `/?tenant={slug}` sin romper rutas `/admin` o `/platform`).
+
+---
+
+## 8. Onboarding de Organizaciones con Credenciales `ADMIN` y Organizador Inicial (`REQ-TNT-17`)
+
+### 8.1. Flujo de `PlatformTenantController` y Bootstrap en `events-service`
+Ubicación: `services/api-gateway/app/Http/Controllers/PlatformTenantController.php`, `services/api-gateway/app/Services/AuthService.php` y `services/events-service/app/Http/Controllers/Api/V1/InternalTenantBootstrapController.php`.
+
+1. **Creación de tenant (`POST /api/v1/platform/tenants`, solo `SUPER_ADMIN`):**
+   - Acepta opcionalmente `admin: { name, email, password }` en el cuerpo JSON.
+   - **Pre-validación de unicidad global:** si `admin` está presente, el controlador valida en Redis (`AuthService::emailExists($email)` sobre `gateway:user:{email}`) **antes** de crear el tenant; si ya existe, aborta inmediatamente con `409 Conflict` (`email-already-registered`) evitando tenants huérfanos.
+   - Crea el tenant mediante `TenantRegistryService::create(...)` (`ACTIVE` por defecto).
+   - Si se envió `admin`, invoca `AuthService::createTenantAdmin($tenant, $admin)` para persistir el usuario `ADMIN` en `gateway:user:{email}` (vinculado a `tenant_id` y `tenant_slug`) y registrar su correo/resumen en el índice `gateway:tenants:admins:{tenantId}` (sembrando también las cuentas `ADMIN` existentes en `DatabaseSeeder` / `TenantRegistryService`).
+   - Invoca de forma resiliente `POST /api/v1/internal/tenants/bootstrap` en `events-service` con `X-Internal-Service-Token`, `X-Tenant-Id: {tenant.id}`, `X-Tenant-Slug: {tenant.slug}` y `X-Correlation-Id`. `events-service` (protegido por `internal.token` + `tenant.context`) crea idempotentemente (`firstOrCreate` por `tenant_id` bajo PostgreSQL RLS) un `Organizer` por defecto con el nombre del tenant (ej. `name: tenant.name`, `contact_email` del admin o derivado del slug).
+   - Devuelve `201 Created` con `{ "data": tenant, "admin": adminSummary }` (u omitiendo/`null` `admin` si no se envió), excluyendo siempre `password_hash`.
+2. **Administradores por tenant (`GET` y `POST /api/v1/platform/tenants/{tenantId}/admins`, solo `SUPER_ADMIN`):**
+   - `GET`: verifica que el tenant exista (`404 tenant-not-found`), lee `gateway:tenants:admins:{tenantId}` junto con `gateway:user:{email}` y retorna `{ "data": [ adminSummary, ... ] }` sin `password_hash`.
+   - `POST`: valida `404 tenant-not-found`, verifica unicidad global de correo (`409 email-already-registered`), crea la cuenta `ADMIN` vinculada a `tenant_id`/`tenant_slug`, la indexa en `gateway:tenants:admins:{tenantId}` y retorna `201 Created` con `{ "data": adminSummary }`.
+   - Ambos endpoints rechazan `USER` y `ADMIN` con `403 role-forbidden`.
+3. **Listado de organizadores del tenant (`GET /api/v1/organizers`):**
+   - En `events-service`: ruta protegida por `tenant.context` (sin `internal.token`), consulta `Organizer::query()->orderBy('name')->get()` filtrada automáticamente por `TenantScope` + PostgreSQL RLS.
+   - En `api-gateway`: protegida por `simulated.auth` + rol `ADMIN` (auto-resolución de tenant desde el token `ADMIN`), delega vía `ProxyController` hacia `events-service`.
+
+### 8.2. Integración en Frontend (`/platform`, `/platform/tenants/[tenantId]` y `EventEditor`)
+- **`/platform` (`frontend/src/features/platform/dashboard.tsx`):** el formulario de alta de organización incluye campos opcionales (o activables) para credenciales del administrador inicial (`admin.name`, `admin.email`, `admin.password`), muestra errores `409 email-already-registered` en línea y actualiza el listado de tenants.
+- **`/platform/tenants/[tenantId]` (`frontend/src/features/platform/tenant-detail.tsx`):** incorpora una sección «Administradores de la organización» que consume `GET /api/v1/platform/tenants/{tenantId}/admins` y permite registrar administradores adicionales mediante `POST /api/v1/platform/tenants/{tenantId}/admins`.
+- **`EventEditor` (`frontend/src/features/admin/event-editor.tsx`):** al crear un nuevo evento en `/admin/eventos/nuevo`, consulta `GET /api/v1/organizers` para precargar y seleccionar el organizador bootstrappeado del tenant activo sin depender de eventos previos existentes.

@@ -51,6 +51,10 @@ class StoreTenantRequest extends FormRequest
             'branding.primary_color' => ['sometimes', 'nullable', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'branding.logo_url' => ['sometimes', 'nullable', 'url:http,https', 'max:500'],
             'branding.tagline' => ['sometimes', 'nullable', 'string', 'max:200'],
+            'admin' => ['sometimes', 'nullable', 'array'],
+            'admin.name' => ['sometimes', 'string', 'min:2', 'max:120'],
+            'admin.email' => ['required_with:admin', 'email', 'max:180'],
+            'admin.password' => ['required_with:admin', 'string', 'min:8', 'max:128'],
         ];
     }
 }
