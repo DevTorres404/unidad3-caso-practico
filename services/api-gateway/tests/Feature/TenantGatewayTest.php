@@ -70,14 +70,19 @@ class TenantGatewayTest extends TestCase
         Http::assertSent(fn ($request) => $request->hasHeader('X-Tenant-Id', self::ARENA_ID)
             && $request->hasHeader('X-Tenant-Slug', 'arena-pro'));
 
-        // Reserved subdomains without X-Tenant-Slug must fail with tenant-required.
-        $this->getJson('http://www.localhost/api/v1/events')
+        // Reserved subdomains without X-Tenant-Slug enter marketplace for GET /events,
+        // while non-marketplace tenant-scoped routes without deducible context fail with tenant-required.
+        $this->getJson('http://www.localhost/api/v1/bookings')
             ->assertStatus(400)
             ->assertHeader('Content-Type', 'application/problem+json')
             ->assertJsonPath('type', 'https://ticketing.local/errors/tenant-required')
             ->assertJsonPath('title', 'Tenant Required');
 
-        $this->getJson('http://api.ticketing.local/api/v1/events')
+        $this->getJson('http://api.ticketing.local/api/v1/bookings')
+            ->assertStatus(400)
+            ->assertJsonPath('type', 'https://ticketing.local/errors/tenant-required');
+
+        $this->getJson('http://platform.ticketing.local/api/v1/bookings')
             ->assertStatus(400)
             ->assertJsonPath('type', 'https://ticketing.local/errors/tenant-required');
 
@@ -96,8 +101,8 @@ class TenantGatewayTest extends TestCase
             'status' => TenantRegistryService::STATUS_SUSPENDED,
         ]);
 
-        // Missing tenant context -> 400 tenant-required
-        $this->getJson('/api/v1/events')
+        // Missing tenant context on non-marketplace route without resource ID -> 400 tenant-required
+        $this->getJson('/api/v1/bookings')
             ->assertStatus(400)
             ->assertHeader('Content-Type', 'application/problem+json')
             ->assertJsonPath('type', 'https://ticketing.local/errors/tenant-required')
@@ -135,55 +140,53 @@ class TenantGatewayTest extends TestCase
             ->assertJsonPath('title', 'Tenant Suspended');
     }
 
-    public function test_same_email_can_register_and_authenticate_independently_in_two_tenants(): void
+    public function test_unified_registration_uses_global_email_namespace_and_rejects_duplicates(): void
     {
-        $lunaReg = $this->withHeaders(['X-Tenant-Slug' => 'luna-live'])
-            ->postJson('/api/v1/auth/register', [
-                'name' => 'Shared User Luna',
-                'email' => 'shared@example.test',
-                'password' => 'password123',
-                'password_confirmation' => 'password123',
-            ])
+        $reg = $this->postJson('/api/v1/auth/register', [
+            'name' => 'Global Buyer',
+            'email' => 'shared@example.test',
+            'password' => 'password123',
+            'password_confirmation' => 'password123',
+        ])
             ->assertCreated()
-            ->assertJsonPath('user.tenant_id', self::LUNA_ID)
-            ->assertJsonPath('user.tenant_slug', 'luna-live');
+            ->assertJsonPath('user.role', 'USER')
+            ->assertJsonPath('user.tenant_id', null)
+            ->assertJsonPath('user.tenant_slug', null);
 
-        $arenaReg = $this->withHeaders(['X-Tenant-Slug' => 'arena-pro'])
+        $token = (string) $reg->json('token');
+        $this->assertNotNull(Cache::get('gateway:user:shared@example.test'));
+        $this->assertNotNull(Cache::get('gateway:token:'.hash('sha256', $token)));
+
+        // Duplicate registration returns 409 email-already-registered regardless of X-Tenant-Slug
+        $this->withHeaders(['X-Tenant-Slug' => 'arena-pro'])
             ->postJson('/api/v1/auth/register', [
-                'name' => 'Shared User Arena',
+                'name' => 'Duplicate Buyer',
                 'email' => 'shared@example.test',
                 'password' => 'different456',
                 'password_confirmation' => 'different456',
             ])
-            ->assertCreated()
-            ->assertJsonPath('user.tenant_id', self::ARENA_ID)
-            ->assertJsonPath('user.tenant_slug', 'arena-pro');
+            ->assertStatus(409)
+            ->assertJsonPath('type', 'https://ticketing.local/errors/email-already-registered');
 
-        $this->assertNotSame($lunaReg->json('user.id'), $arenaReg->json('user.id'));
-
-        // Verify Redis/Cache key partitioning by tenant_id
-        $this->assertNotNull(Cache::get('gateway:tenant:'.self::LUNA_ID.':user:shared@example.test'));
-        $this->assertNotNull(Cache::get('gateway:tenant:'.self::ARENA_ID.':user:shared@example.test'));
-
-        // Each tenant authenticates with its own password only
-        $this->withHeaders(['X-Tenant-Slug' => 'luna-live'])
-            ->postJson('/api/v1/auth/login', ['email' => 'shared@example.test', 'password' => 'different456'])
+        $this->postJson('/api/v1/auth/login', ['email' => 'shared@example.test', 'password' => 'different456'])
             ->assertUnauthorized();
 
-        $this->withHeaders(['X-Tenant-Slug' => 'arena-pro'])
-            ->postJson('/api/v1/auth/login', ['email' => 'shared@example.test', 'password' => 'different456'])
+        $this->postJson('/api/v1/auth/login', ['email' => 'shared@example.test', 'password' => 'password123'])
             ->assertOk()
-            ->assertJsonPath('user.tenant_id', self::ARENA_ID);
+            ->assertJsonPath('user.role', 'USER')
+            ->assertJsonPath('user.tenant_id', null);
     }
 
-    public function test_rejects_cross_tenant_token_reuse_with_tenant_mismatch(): void
+    public function test_rejects_cross_tenant_admin_and_super_admin_token_reuse_while_allowing_global_user(): void
     {
         $lunaUserToken = $this->loginTenant('luna-live', 'user1@luna-live.test');
         $lunaAdminToken = $this->loginTenant('luna-live', 'admin@luna-live.test');
+        $superAdminToken = $this->loginPlatform();
 
+        // ADMIN of luna-live cannot operate on arena-pro
         $this->withHeaders(['X-Tenant-Slug' => 'arena-pro'])
-            ->withToken($lunaUserToken)
-            ->postJson('/api/v1/bookings', ['event_id' => (string) Str::uuid(), 'seat_ids' => [(string) Str::uuid()]])
+            ->withToken($lunaAdminToken)
+            ->postJson('/api/v1/events', ['title' => 'Injected'])
             ->assertStatus(403)
             ->assertHeader('Content-Type', 'application/problem+json')
             ->assertJsonPath('type', 'https://ticketing.local/errors/tenant-mismatch')
@@ -191,17 +194,25 @@ class TenantGatewayTest extends TestCase
 
         $this->withHeaders(['X-Tenant-Slug' => 'arena-pro'])
             ->withToken($lunaAdminToken)
-            ->postJson('/api/v1/events', ['title' => 'Injected'])
+            ->getJson('/api/v1/admin/bookings')
             ->assertStatus(403)
             ->assertJsonPath('type', 'https://ticketing.local/errors/tenant-mismatch');
 
+        // SUPER_ADMIN cannot operate tenant-scoped operational routes
         $this->withHeaders(['X-Tenant-Slug' => 'arena-pro'])
-            ->withToken($lunaUserToken)
-            ->getJson('/api/v1/auth/me')
+            ->withToken($superAdminToken)
+            ->getJson('/api/v1/bookings/'.Str::uuid())
             ->assertStatus(403)
             ->assertJsonPath('type', 'https://ticketing.local/errors/tenant-mismatch');
 
         Http::assertNothingSent();
+
+        // Global USER CAN operate on arena-pro without tenant-mismatch
+        Http::fake(['*' => Http::response(['data' => ['id' => 'booking-arena']], 201)]);
+        $this->withHeaders(['X-Tenant-Slug' => 'arena-pro'])
+            ->withToken($lunaUserToken)
+            ->postJson('/api/v1/bookings', ['event_id' => (string) Str::uuid(), 'seat_ids' => [(string) Str::uuid()]])
+            ->assertCreated();
     }
 
     public function test_blocks_purchase_mutations_for_admin_and_super_admin_with_role_forbidden_purchase(): void

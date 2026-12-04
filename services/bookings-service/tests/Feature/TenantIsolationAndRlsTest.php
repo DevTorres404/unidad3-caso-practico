@@ -291,6 +291,49 @@ class TenantIsolationAndRlsTest extends TestCase
         $this->assertStringNotContainsString('user_id', $encoded);
     }
 
+    public function test_internal_marketplace_endpoints_require_token_and_isolate_user_bookings(): void
+    {
+        /** @var TenantContext $tenantContext */
+        $tenantContext = $this->app->make(TenantContext::class);
+
+        $userOne = (string) Str::uuid();
+        $userTwo = (string) Str::uuid();
+
+        $bundleA = $this->seedConfirmedBookingAndTicket($tenantContext, self::TENANT_A, BookingStatus::CONFIRMED, $userOne);
+        $bundleB = $this->seedConfirmedBookingAndTicket($tenantContext, self::TENANT_B, BookingStatus::PENDING, $userOne);
+        $otherUserBundle = $this->seedConfirmedBookingAndTicket($tenantContext, self::TENANT_A, BookingStatus::CONFIRMED, $userTwo);
+
+        // Missing internal token -> 403
+        $this->getJson("/api/v1/internal/marketplace/users/{$userOne}/bookings")->assertForbidden();
+        $this->getJson("/api/v1/internal/marketplace/bookings/{$bundleA['booking']->id}/tenant")->assertForbidden();
+        $this->getJson("/api/v1/internal/marketplace/tickets/{$bundleA['ticket']->ticket_code}/tenant")->assertForbidden();
+
+        // Cross-tenant history strictly scoped to $userOne
+        $res = $this->withHeaders(['X-Internal-Service-Token' => self::INTERNAL_TOKEN])
+            ->getJson("/api/v1/internal/marketplace/users/{$userOne}/bookings")
+            ->assertOk()
+            ->assertJsonCount(2, 'data');
+
+        $ids = array_column($res->json('data'), 'id');
+        $this->assertContains($bundleA['booking']->id, $ids);
+        $this->assertContains($bundleB['booking']->id, $ids);
+        $this->assertNotContains($otherUserBundle['booking']->id, $ids);
+
+        // Booking and ticket tenant auto-resolution
+        $this->withHeaders(['X-Internal-Service-Token' => self::INTERNAL_TOKEN])
+            ->getJson("/api/v1/internal/marketplace/bookings/{$bundleB['booking']->id}/tenant")
+            ->assertOk()
+            ->assertJsonPath('booking_id', $bundleB['booking']->id)
+            ->assertJsonPath('tenant_id', self::TENANT_B)
+            ->assertJsonPath('user_id', $userOne);
+
+        $this->withHeaders(['X-Internal-Service-Token' => self::INTERNAL_TOKEN])
+            ->getJson("/api/v1/internal/marketplace/tickets/{$bundleA['ticket']->ticket_code}/tenant")
+            ->assertOk()
+            ->assertJsonPath('ticket_code', $bundleA['ticket']->ticket_code)
+            ->assertJsonPath('tenant_id', self::TENANT_A);
+    }
+
     /**
      * @return array{event_id: string, booking: Booking, ticket: Ticket}
      */
@@ -298,14 +341,15 @@ class TenantIsolationAndRlsTest extends TestCase
         TenantContext $tenantContext,
         string $tenantId,
         BookingStatus $status = BookingStatus::CONFIRMED,
+        ?string $userId = null,
     ): array {
-        return $tenantContext->runAs($tenantId, static function () use ($tenantId, $status): array {
+        return $tenantContext->runAs($tenantId, static function () use ($tenantId, $status, $userId): array {
             $eventId = (string) Str::uuid();
             $seatId = (string) Str::uuid();
             $booking = Booking::query()->create([
                 'id' => (string) Str::uuid(),
                 'tenant_id' => $tenantId,
-                'user_id' => (string) Str::uuid(),
+                'user_id' => $userId ?? (string) Str::uuid(),
                 'event_id' => $eventId,
                 'status' => $status->value,
                 'total_amount_cents' => 15000,

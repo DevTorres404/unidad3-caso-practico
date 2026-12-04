@@ -37,45 +37,38 @@ class GatewayTest extends TestCase
 
     public function test_login_me_expiry_and_invalid_credentials(): void
     {
-        $headers = ['X-Tenant-Slug' => self::LUNA_SLUG];
-
-        $this->withHeaders($headers)
-            ->postJson('/api/v1/auth/login', ['email' => 'user1@luna-live.test', 'password' => 'wrong'])
+        $this->postJson('/api/v1/auth/login', ['email' => 'user1@luna-live.test', 'password' => 'wrong'])
             ->assertUnauthorized();
 
-        $this->withHeaders($headers)
-            ->postJson('/api/v1/auth/login', [])
+        $this->postJson('/api/v1/auth/login', [])
             ->assertUnprocessable();
 
         $token = $this->login();
-        $this->withHeaders($headers)
-            ->withToken($token)
+        $this->withToken($token)
             ->getJson('/api/v1/auth/me')
             ->assertOk()
             ->assertJsonPath('email', 'user1@luna-live.test')
-            ->assertJsonPath('tenant_id', self::LUNA_TENANT_ID)
-            ->assertJsonPath('tenant_slug', self::LUNA_SLUG);
+            ->assertJsonPath('role', 'USER')
+            ->assertJsonPath('tenant_id', null)
+            ->assertJsonPath('tenant_slug', null);
 
         $this->travel(3601)->seconds();
 
-        $this->withHeaders($headers)
-            ->withToken($token)
+        $this->withToken($token)
             ->getJson('/api/v1/auth/me')
             ->assertUnauthorized();
     }
 
     public function test_register_creates_user_auto_logs_in_and_rejects_duplicate_email(): void
     {
-        $headers = ['X-Tenant-Slug' => self::LUNA_SLUG];
-
-        $this->withHeaders($headers)->postJson('/api/v1/auth/register', [
+        $this->postJson('/api/v1/auth/register', [
             'name' => 'A',
             'email' => 'not-an-email',
             'password' => 'short',
             'password_confirmation' => 'different',
         ])->assertUnprocessable();
 
-        $res = $this->withHeaders($headers)->postJson('/api/v1/auth/register', [
+        $res = $this->postJson('/api/v1/auth/register', [
             'name' => 'Maria Gomez',
             'email' => 'Maria.Gomez@Ticketing.Test',
             'password' => 'secreto123',
@@ -86,27 +79,27 @@ class GatewayTest extends TestCase
             ->assertJsonPath('user.name', 'Maria Gomez')
             ->assertJsonPath('user.email', 'maria.gomez@ticketing.test')
             ->assertJsonPath('user.role', 'USER')
-            ->assertJsonPath('user.tenant_id', self::LUNA_TENANT_ID)
-            ->assertJsonPath('user.tenant_slug', self::LUNA_SLUG);
+            ->assertJsonPath('user.tenant_id', null)
+            ->assertJsonPath('user.tenant_slug', null);
 
         $token = (string) $res->json('token');
         $this->assertNotEmpty($token);
 
-        $this->withHeaders($headers)->withToken($token)->getJson('/api/v1/auth/me')
+        $this->withToken($token)->getJson('/api/v1/auth/me')
             ->assertOk()
             ->assertJsonPath('email', 'maria.gomez@ticketing.test')
             ->assertJsonPath('role', 'USER')
-            ->assertJsonPath('tenant_id', self::LUNA_TENANT_ID)
-            ->assertJsonPath('tenant_slug', self::LUNA_SLUG);
+            ->assertJsonPath('tenant_id', null)
+            ->assertJsonPath('tenant_slug', null);
 
-        $this->withHeaders($headers)->postJson('/api/v1/auth/login', [
+        $this->postJson('/api/v1/auth/login', [
             'email' => 'maria.gomez@ticketing.test',
             'password' => 'secreto123',
         ])->assertOk()
             ->assertJsonPath('user.role', 'USER')
-            ->assertJsonPath('user.tenant_id', self::LUNA_TENANT_ID);
+            ->assertJsonPath('user.tenant_id', null);
 
-        $this->withHeaders($headers)->postJson('/api/v1/auth/register', [
+        $this->postJson('/api/v1/auth/register', [
             'name' => 'Another Maria',
             'email' => 'maria.gomez@ticketing.test',
             'password' => 'secreto123',

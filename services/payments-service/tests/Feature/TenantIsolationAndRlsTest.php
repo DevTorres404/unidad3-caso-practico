@@ -194,6 +194,29 @@ class TenantIsolationAndRlsTest extends TestCase
         $this->assertStringNotContainsString('user_id', $encoded);
     }
 
+    public function test_internal_marketplace_payment_tenant_lookup_requires_internal_token(): void
+    {
+        /** @var TenantContext $tenantContext */
+        $tenantContext = $this->app->make(TenantContext::class);
+
+        $paymentB = $this->seedPayment($tenantContext, self::TENANT_B, 'APPROVED', 19900, 'USD');
+
+        $this->getJson("/api/v1/internal/marketplace/payments/{$paymentB->id}/tenant")
+            ->assertForbidden();
+
+        $this->withHeaders(['X-Internal-Service-Token' => self::INTERNAL_TOKEN])
+            ->getJson("/api/v1/internal/marketplace/payments/{$paymentB->id}/tenant")
+            ->assertOk()
+            ->assertJsonPath('payment_id', $paymentB->id)
+            ->assertJsonPath('tenant_id', self::TENANT_B)
+            ->assertJsonPath('status', 'APPROVED');
+
+        $this->withHeaders(['X-Internal-Service-Token' => self::INTERNAL_TOKEN])
+            ->getJson('/api/v1/internal/marketplace/payments/'.Str::uuid().'/tenant')
+            ->assertNotFound()
+            ->assertJsonPath('type', 'https://ticketing.local/errors/payment-not-found');
+    }
+
     private function seedPayment(
         TenantContext $tenantContext,
         string $tenantId,

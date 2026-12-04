@@ -30,6 +30,12 @@ class SimulatedBearerAuthMiddleware
         $user = $this->auth->resolveToken($request->bearerToken());
         $role = strtoupper((string) ($user['role'] ?? ''));
 
+        if ($path === 'api/v1/auth/me' && in_array($request->method(), ['GET', 'HEAD'], true)) {
+            $this->attachIdentity($request, $user, $role);
+
+            return $next($request);
+        }
+
         $isPlatformRoute = $path === 'api/v1/platform' || str_starts_with($path, 'api/v1/platform/');
         if ($isPlatformRoute) {
             if ($role !== 'SUPER_ADMIN') {
@@ -76,16 +82,6 @@ class SimulatedBearerAuthMiddleware
             );
         }
 
-        $resolvedTenantId = (string) ($request->attributes->get('resolved_tenant_id') ?? '');
-        if ($resolvedTenantId === '' || ($user['tenant_id'] ?? null) !== $resolvedTenantId) {
-            throw new DomainException(
-                message: 'The authentication token does not belong to the requested tenant.',
-                statusCode: 403,
-                errorType: 'https://ticketing.local/errors/tenant-mismatch',
-                title: 'Tenant Mismatch',
-            );
-        }
-
         if ($isPurchaseRoute && $role !== 'USER') {
             throw new DomainException(
                 message: 'Accounts with ADMIN or SUPER_ADMIN role are not allowed to book, cancel, or pay for tickets.',
@@ -104,6 +100,21 @@ class SimulatedBearerAuthMiddleware
             );
         }
 
+        $resolvedTenantId = (string) ($request->attributes->get('resolved_tenant_id') ?? '');
+
+        if ($role === 'ADMIN') {
+            $userTenantId = $user['tenant_id'] ?? null;
+            if ($resolvedTenantId !== '' && $userTenantId !== $resolvedTenantId) {
+                throw new DomainException(
+                    message: 'The authentication token does not belong to the requested tenant.',
+                    statusCode: 403,
+                    errorType: 'https://ticketing.local/errors/tenant-mismatch',
+                    title: 'Tenant Mismatch',
+                );
+            }
+        }
+
+        // USER role is global (tenant_id === null) and permitted across any ACTIVE tenant.
         $this->attachIdentity($request, $user, $role);
 
         return $next($request);

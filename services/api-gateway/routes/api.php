@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\MarketplaceController;
 use App\Http\Controllers\PlatformMetricsController;
 use App\Http\Controllers\PlatformTenantController;
 use App\Http\Controllers\ProxyController;
@@ -14,10 +15,14 @@ Route::prefix('v1')->middleware(['block.internal', 'tenant.resolve', 'simulated.
     Route::get('/tenants', [TenantController::class, 'index']);
     Route::get('/tenants/{slug}', [TenantController::class, 'show']);
 
-    // Tenant-scoped authentication
+    // Unified authentication (USER global, ADMIN tenant-bound, SUPER_ADMIN platform)
     Route::post('/auth/login', [AuthController::class, 'login']);
     Route::post('/auth/register', [AuthController::class, 'register']);
     Route::get('/auth/me', [AuthController::class, 'me']);
+
+    // Unified marketplace catalog & cross-tenant buyer booking history
+    Route::match(['GET', 'HEAD'], '/events', [MarketplaceController::class, 'events']);
+    Route::get('/users/{userId}/bookings', [MarketplaceController::class, 'userBookings'])->whereUuid('userId');
 
     // Platform SUPER_ADMIN endpoints (exempt from tenant.resolve)
     Route::post('/platform/auth/login', [AuthController::class, 'platformLogin']);

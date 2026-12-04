@@ -282,6 +282,52 @@ class TenantIsolationAndRlsTest extends TestCase
         }
     }
 
+    public function test_internal_marketplace_endpoints_use_security_definer_without_pii_and_require_internal_token(): void
+    {
+        /** @var TenantContext $tenantContext */
+        $tenantContext = $this->app->make(TenantContext::class);
+
+        $pubA = $this->seedPublishedEvent($tenantContext, self::TENANT_A, 'Luna Symphony', EventStatus::PUBLISHED);
+        $pubB = $this->seedPublishedEvent($tenantContext, self::TENANT_B, 'Arena Finals', EventStatus::PUBLISHED);
+        $draftA = $this->seedPublishedEvent($tenantContext, self::TENANT_A, 'Secret Draft', EventStatus::DRAFT);
+
+        // Missing or invalid internal token -> 403
+        $this->getJson('/api/v1/internal/marketplace/events')->assertForbidden();
+        $this->getJson("/api/v1/internal/marketplace/events/{$pubA->id}/tenant")->assertForbidden();
+        $this->getJson("/api/v1/internal/marketplace/events/{$pubA->id}/sections")->assertForbidden();
+
+        // Valid internal token returns only PUBLISHED events across requested active tenants without PII
+        $res = $this->withHeaders(['X-Internal-Service-Token' => self::INTERNAL_TOKEN])
+            ->getJson('/api/v1/internal/marketplace/events?tenant_ids[]='.self::TENANT_A.'&tenant_ids[]='.self::TENANT_B)
+            ->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('meta.total', 2);
+
+        $encoded = json_encode($res->json('data'), JSON_THROW_ON_ERROR);
+        $this->assertStringNotContainsString('contact_email', $encoded);
+        $this->assertStringNotContainsString('@example.test', $encoded);
+        $this->assertStringNotContainsString($draftA->id, $encoded);
+
+        // Tenant lookup & sections lookup
+        $this->withHeaders(['X-Internal-Service-Token' => self::INTERNAL_TOKEN])
+            ->getJson("/api/v1/internal/marketplace/events/{$pubB->id}/tenant")
+            ->assertOk()
+            ->assertJsonPath('event_id', $pubB->id)
+            ->assertJsonPath('tenant_id', self::TENANT_B)
+            ->assertJsonPath('status', 'PUBLISHED');
+
+        $this->withHeaders(['X-Internal-Service-Token' => self::INTERNAL_TOKEN])
+            ->getJson("/api/v1/internal/marketplace/events/{$pubA->id}/sections")
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.price_cents', 15000);
+
+        // Draft event sections must return 404
+        $this->withHeaders(['X-Internal-Service-Token' => self::INTERNAL_TOKEN])
+            ->getJson("/api/v1/internal/marketplace/events/{$draftA->id}/sections")
+            ->assertNotFound();
+    }
+
     private function seedPublishedEvent(
         TenantContext $tenantContext,
         string $tenantId,

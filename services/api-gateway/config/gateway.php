@@ -12,7 +12,7 @@ return [
         static fn (string $domain): string => strtolower(trim($domain)),
         explode(',', (string) env('TENANT_BASE_DOMAINS', 'localhost,ticketing.local')),
     ))),
-    'reserved_subdomains' => ['www', 'api', 'admin', 'localhost'],
+    'reserved_subdomains' => ['www', 'api', 'admin', 'localhost', 'platform'],
     'tenants' => [
         [
             'id' => '10000000-0000-4000-8000-000000000001',

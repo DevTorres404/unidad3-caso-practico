@@ -20,6 +20,6 @@ class DatabaseSeeder extends Seeder
             $tenants->all(),
         );
 
-        $this->command?->info('Seeded API Gateway tenants and default users: '.implode(', ', array_filter($seededSlugs)));
+        $this->command?->info('Seeded API Gateway tenants and unified users (gateway:user:*): '.implode(', ', array_filter($seededSlugs)));
     }
 }
