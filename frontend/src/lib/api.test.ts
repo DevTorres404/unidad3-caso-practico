@@ -1,9 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 import { api, ApiError, retryDelay } from "./api";
-import { readSession, saveSession } from "./session";
+import {
+  readPlatformSession,
+  readSession,
+  savePlatformSession,
+  saveSession,
+} from "./session";
 import { session } from "@/test/fixtures";
+
 describe("API boundary", () => {
-  it("uses the gateway, trusted bearer, correlation and stable idempotency", async () => {
+  it("uses the gateway, trusted bearer, X-Tenant-Slug, correlation and stable idempotency", async () => {
     saveSession(session);
     const fetcher = vi
       .fn()
@@ -20,17 +26,54 @@ describe("API boundary", () => {
     expect(fetcher.mock.calls[0][0]).toBe("/api/v1/bookings");
     const options = fetcher.mock.calls[0][1];
     expect(options.headers.get("Authorization")).toBe("Bearer test-token");
+    expect(options.headers.get("X-Tenant-Slug")).toBe("luna-live");
     expect(options.headers.get("Idempotency-Key")).toBe("same-key");
     expect(options.headers.get("X-Correlation-Id")).toMatch(/^[0-9a-f-]{36}$/);
     expect(options.body).toBe('{"event_id":"event"}');
   });
+
+  it("omits X-Tenant-Slug for public /tenants and /platform/* routes", async () => {
+    savePlatformSession({
+      token: "platform-token",
+      expiresAt: Date.now() + 3600000,
+      user: {
+        id: "sa-1",
+        email: "superadmin@platform.local",
+        name: "Super Admin",
+        role: "SUPER_ADMIN",
+        tenant_id: null,
+        tenant_slug: null,
+      },
+    });
+    const fetcher = vi
+      .fn()
+      .mockImplementation(() => Promise.resolve(Response.json({ data: [] })));
+    vi.stubGlobal("fetch", fetcher);
+
+    await api("/tenants");
+    expect(fetcher.mock.calls[0][1].headers.has("X-Tenant-Slug")).toBe(false);
+
+    await api("/platform/tenants", { authenticated: true });
+    expect(fetcher.mock.calls[1][1].headers.has("X-Tenant-Slug")).toBe(false);
+    expect(fetcher.mock.calls[1][1].headers.get("Authorization")).toBe(
+      "Bearer platform-token",
+    );
+    expect(readPlatformSession()?.token).toBe("platform-token");
+  });
+
   it("does not disclose the bearer to public endpoints", async () => {
     saveSession(session);
-    const fetcher = vi.fn().mockResolvedValue(Response.json({ data: [] }));
+    const fetcher = vi
+      .fn()
+      .mockImplementation(() => Promise.resolve(Response.json({ data: [] })));
     vi.stubGlobal("fetch", fetcher);
     await api("/events");
     expect(fetcher.mock.calls[0][1].headers.has("Authorization")).toBe(false);
+    expect(fetcher.mock.calls[0][1].headers.get("X-Tenant-Slug")).toBe(
+      "luna-live",
+    );
   });
+
   it("clears rejected sessions and never retries mutations automatically", async () => {
     saveSession(session);
     const fetcher = vi
@@ -43,6 +86,46 @@ describe("API boundary", () => {
     expect(readSession()).toBeNull();
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
+
+  it("clears tenant session on 403 tenant-mismatch and formats role-forbidden-purchase", async () => {
+    saveSession(session);
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json(
+          {
+            type: "https://ticketing.local/errors/tenant-mismatch",
+            status: 403,
+          },
+          { status: 403 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        Response.json(
+          {
+            type: "https://ticketing.local/errors/role-forbidden-purchase",
+            status: 403,
+          },
+          { status: 403 },
+        ),
+      );
+    vi.stubGlobal("fetch", fetcher);
+
+    await expect(
+      api("/bookings", { authenticated: true, method: "POST" }),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(readSession("luna-live")).toBeNull();
+
+    saveSession(session);
+    await expect(
+      api("/payments", { authenticated: true, method: "POST" }),
+    ).rejects.toMatchObject({
+      status: 403,
+      message:
+        "Las cuentas de administrador no pueden comprar, reservar ni pagar entradas.",
+    });
+  });
+
   it("normalizes RFC7807 and preserves retry hints", async () => {
     vi.stubGlobal(
       "fetch",
@@ -61,6 +144,7 @@ describe("API boundary", () => {
       problem: { errors: { seat_ids: ["No disponible"] } },
     });
   });
+
   it("handles empty 204 and invalid success bodies", async () => {
     const fetcher = vi
       .fn()
@@ -70,6 +154,7 @@ describe("API boundary", () => {
     expect(await api("/events/x", { method: "DELETE" })).toBeUndefined();
     await expect(api("/events")).rejects.toMatchObject({ status: 502 });
   });
+
   it("fails closed for external paths and unauthenticated writes", async () => {
     const fetcher = vi.fn();
     vi.stubGlobal("fetch", fetcher);
@@ -80,6 +165,7 @@ describe("API boundary", () => {
     ).rejects.toBeInstanceOf(ApiError);
     expect(fetcher).not.toHaveBeenCalled();
   });
+
   it("turns network failures into recoverable errors without losing the intention", async () => {
     const fetcher = vi.fn().mockRejectedValue(new TypeError("Network"));
     vi.stubGlobal("fetch", fetcher);
@@ -88,6 +174,7 @@ describe("API boundary", () => {
     ).rejects.toMatchObject({ status: 0 });
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
+
   it("parses numeric and HTTP-date Retry-After", () => {
     expect(retryDelay("2")).toBe(2);
     expect(
@@ -98,6 +185,7 @@ describe("API boundary", () => {
     ).toBe(3);
     expect(retryDelay("invalid")).toBeUndefined();
   });
+
   it("does not erase a new login when an older request returns 401", async () => {
     saveSession(session);
     let finish!: (response: Response) => void;

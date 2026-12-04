@@ -18,16 +18,39 @@
         </include>
     </source>
     <php>
-        <env name="DB_HOST" value="payments-db"/>
-        <env name="DB_USERNAME" value="payments_user"/>
-        <env name="DB_PASSWORD" value="payments_secret"/>
+        <server name="DB_HOST" value="payments-db" force="true"/>
+        <env name="DB_HOST" value="payments-db" force="true"/>
+        <server name="DB_PORT" value="5432" force="true"/>
+        <env name="DB_PORT" value="5432" force="true"/>
+        <server name="DB_USERNAME" value="payments_user" force="true"/>
+        <env name="DB_USERNAME" value="payments_user" force="true"/>
+        <server name="DB_PASSWORD" value="payments_secret" force="true"/>
+        <env name="DB_PASSWORD" value="payments_secret" force="true"/>
+        <server name="DB_APP_USERNAME" value="payments_app" force="true"/>
+        <env name="DB_APP_USERNAME" value="payments_app" force="true"/>
+        <server name="DB_APP_PASSWORD" value="payments_app_secret" force="true"/>
+        <env name="DB_APP_PASSWORD" value="payments_app_secret" force="true"/>
+        <server name="DB_ADMIN_USERNAME" value="payments_user" force="true"/>
+        <env name="DB_ADMIN_USERNAME" value="payments_user" force="true"/>
+        <server name="DB_ADMIN_PASSWORD" value="payments_secret" force="true"/>
+        <env name="DB_ADMIN_PASSWORD" value="payments_secret" force="true"/>
+        <server name="DB_CONNECTION" value="pgsql" force="true"/>
         <env name="DB_CONNECTION" value="pgsql" force="true"/>
+        <server name="DB_DATABASE" value="payments_test" force="true"/>
         <env name="DB_DATABASE" value="payments_test" force="true"/>
         <env name="APP_KEY" value="base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="/>
-        <env name="APP_ENV" value="testing"/>
+        <server name="APP_ENV" value="testing" force="true"/>
+        <env name="APP_ENV" value="testing" force="true"/>
+        <server name="APP_CONFIG_CACHE" value="bootstrap/cache/testing-config-disabled.php" force="true"/>
+        <env name="APP_CONFIG_CACHE" value="bootstrap/cache/testing-config-disabled.php" force="true"/>
+        <server name="APP_ROUTES_CACHE" value="bootstrap/cache/testing-routes-disabled.php" force="true"/>
+        <env name="APP_ROUTES_CACHE" value="bootstrap/cache/testing-routes-disabled.php" force="true"/>
+        <server name="APP_EVENTS_CACHE" value="bootstrap/cache/testing-events-disabled.php" force="true"/>
+        <env name="APP_EVENTS_CACHE" value="bootstrap/cache/testing-events-disabled.php" force="true"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
-        <env name="CACHE_STORE" value="array"/>
+        <server name="CACHE_STORE" value="array" force="true"/>
+        <env name="CACHE_STORE" value="array" force="true"/>
         <env name="INTERNAL_SERVICE_TOKEN" value="change-me-internal-service-token-2026"/>
         <env name="TICKET_SIGNING_SECRET" value="test-ticket-secret-2026"/>
         <env name="MAIL_MAILER" value="array"/>

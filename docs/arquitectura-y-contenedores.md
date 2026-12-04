@@ -6,13 +6,15 @@ Documento de referencia para explicar el funcionamiento general de la plataforma
 
 ## 1. Arquitectura del Backend
 
-El backend está compuesto por **5 aplicaciones Laravel 12 (PHP 8.2+)** siguiendo el patrón **Database-per-Service** (4 instancias aisladas de PostgreSQL 16), apoyadas en **Redis 7** y **RabbitMQ 3.13** con **Transactional Outbox** para garantizar la entrega de eventos entre microservicios:
+El backend está compuesto por **5 aplicaciones Laravel 12 (PHP 8.2+)** con aislamiento **multitenant (Shared DB + PostgreSQL Row-Level Security)** bajo el patrón **Database-per-Service** (4 instancias aisladas de PostgreSQL 16), apoyadas en **Redis 7** y **RabbitMQ 3.13** con **Transactional Outbox** para garantizar la entrega de eventos entre microservicios:
 
-- **`api-gateway` (`:8000`)**: único punto de entrada público. Valida tokens Bearer almacenados en Redis, bloquea rutas `/internal*`, inyecta cabeceras de contexto (`X-User-Id`, `X-User-Role`) y reenvía cada petición al microservicio correspondiente.
-- **`events-service` (`:8001`)**: gestiona eventos, organizadores y secciones; cachea el catálogo en Redis y publica eventos de dominio (`event.seats.initialized`, `event.cancelled`).
-- **`availability-service` (`:8002`)**: administra el inventario real de asientos. Utiliza locks distribuidos en Redis junto con `SELECT ... FOR UPDATE` en PostgreSQL para asegurar reservas atómicas sin sobreventa.
-- **`bookings-service` (`:8003`)**: controla el ciclo de vida de la reserva (con TTL por defecto de 10 minutos), expiración automática, cancelaciones y emisión de entradas con QR.
-- **`payments-service` (`:8004`)**: consulta la reserva por ruta interna, simula el procesamiento del cobro y publica `payment.approved` o `payment.rejected`.
+- **`api-gateway` (`:8000`)**: único punto de entrada público. Resuelve el inquilino mediante `X-Tenant-Slug` o subdominio `Host` (eliminando cualquier `X-Tenant-Id` entrante del cliente), valida tokens Bearer particionados por tenant en Redis, aplica separación estricta de roles (`USER`, `ADMIN`, `SUPER_ADMIN`), bloquea rutas `/internal*`, inyecta `X-Tenant-Id`, `X-Tenant-Slug`, `X-User-Id` y `X-User-Role`, y consolida las métricas globales de plataforma (`/api/v1/platform/*`).
+- **`events-service` (`:8001`)**: gestiona eventos, organizadores y secciones aislados por `tenant_id`; cachea el catálogo por tenant en Redis (`events:tenant:{tenant_id}:catalog:version`) y publica eventos con sobre v2 (`event.seats.initialized`, `event.cancelled`).
+- **`availability-service` (`:8002`)**: administra el inventario real de asientos por `tenant_id`. Utiliza locks distribuidos en Redis (`seat:lock:{tenant_id}:{seat_id}`) junto con `SELECT ... FOR UPDATE` en PostgreSQL y RLS activo para asegurar reservas atómicas sin sobreventa.
+- **`bookings-service` (`:8003`)**: controla el ciclo de vida de la reserva (con TTL por defecto de 10 minutos), expiración multi-tenant (`bookings:expire`), cancelaciones, vistas administrativas (`/api/v1/admin/bookings`, `/api/v1/admin/events/{eventId}/tickets`) y emisión de entradas con QR vinculado al tenant.
+- **`payments-service` (`:8004`)**: consulta la reserva por ruta interna propagando `X-Tenant-Id`, simula el procesamiento del cobro y publica `payment.approved` o `payment.rejected` con `tenant_id`.
+
+En PostgreSQL, todas las tablas operativas tienen `ENABLE ROW LEVEL SECURITY` y `FORCE ROW LEVEL SECURITY` evaluando `app.current_tenant_id`. En tiempo de ejecución (`pgsql`), los servicios utilizan roles sin privilegios (`*_app`, `NOSUPERUSER NOBYPASSRLS`), reservando `pgsql_admin` (`*_user`) exclusivamente para migraciones DDL. Las métricas globales de `SUPER_ADMIN` (`GET /api/v1/internal/platform/metrics`) consultan funciones `SECURITY DEFINER` de solo lectura que retornan agregados sin PII.
 
 ### Flujo punta a punta (híbrido síncrono + asíncrono)
 
@@ -28,12 +30,12 @@ El backend está compuesto por **5 aplicaciones Laravel 12 (PHP 8.2+)** siguiend
 El código QR representa una **entrada firmada criptográficamente**, diseñada para impedir falsificaciones mediante la alteración manual de datos:
 
 - **Cuándo se genera**: cuando `bookings-service` confirma una reserva tras recibir `payment.approved`, `TicketGeneratorService::issueForConfirmedBooking()` crea un `Ticket` en estado `ISSUED` por cada asiento reservado y persiste su `qr_payload` en PostgreSQL.
-- **Contenido codificado**: **no es una URL**. Es una cadena de texto delimitada por `|` y firmada con **HMAC-SHA256** utilizando la clave `TICKET_SIGNING_SECRET`:
+- **Contenido codificado**: **no es una URL**. Es una cadena de texto de 6 segmentos delimitada por `|` y firmada con **HMAC-SHA256** utilizando la clave `TICKET_SIGNING_SECRET`, vinculada explícitamente al `tenant_id`:
   ```text
-  {ticket_code}|{event_id}|{seat_id}|{issued_at_iso8601}|{hmac_sha256}
+  {tenant_id}|{ticket_code}|{event_id}|{seat_id}|{issued_at_iso8601}|{hmac_sha256}
   ```
 - **Renderizado**: al consultar `GET /api/v1/bookings/{bookingId}/tickets` o `GET /api/v1/tickets/{ticketCode}`, `TicketResource` genera la imagen SVG al vuelo con `bacon/bacon-qr-code` y la devuelve como Data URI (`data:image/svg+xml;base64,...`). El frontend muestra el QR y permite descargarlo como `.svg` o imprimirlo.
-- **Comportamiento al escanearlo**: al tratarse de texto plano firmado y no de una URL, una cámara estándar muestra la cadena de texto sin abrir una página web ni invocar al backend. El método `TicketGeneratorService::verifyQrPayloadSignature()` ya implementa la verificación criptográfica en tiempo constante, aunque actualmente solo se ejercita en pruebas automatizadas (no existe un endpoint de check-in ni un estado `USED` en `TicketStatus`, que contempla `ISSUED` y `VOIDED`).
+- **Comportamiento al escanearlo**: al tratarse de texto plano firmado y no de una URL, una cámara estándar muestra la cadena de texto sin abrir una página web ni invocar al backend. El método `TicketGeneratorService::verifyQrPayloadSignature(string $qrPayload, string $expectedTenantId)` verifica exactamente 6 segmentos, coincidencia en tiempo constante del `tenant_id` y firma HMAC-SHA256 válida.
 
 ---
 

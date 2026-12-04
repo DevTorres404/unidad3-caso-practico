@@ -6,7 +6,7 @@ import { booking, event, session } from "@/test/fixtures";
 import { saveSession } from "@/lib/session";
 describe("Digital tickets", () => {
   it("renders QR as an image and offers download without injecting SVG markup", async () => {
-    navigation.params = { id: booking.id };
+    navigation.params = { tenantSlug: "luna-live", id: booking.id };
     saveSession(session);
     const qr = "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=";
     vi.stubGlobal(
@@ -50,7 +50,7 @@ describe("Digital tickets", () => {
     ).toHaveAttribute("download", "TKT-2026-AB12CD34.svg");
   });
   it("never requests QR tickets for a cancelled reservation", async () => {
-    navigation.params = { id: booking.id };
+    navigation.params = { tenantSlug: "luna-live", id: booking.id };
     saveSession(session);
     const fetcher = vi
       .fn()

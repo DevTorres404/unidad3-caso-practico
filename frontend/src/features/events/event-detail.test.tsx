@@ -6,7 +6,7 @@ import { event, seats, session } from "@/test/fixtures";
 import { saveSession } from "@/lib/session";
 describe("Selection and reservation", () => {
   beforeEach(() => {
-    navigation.params = { id: event.id };
+    navigation.params = { tenantSlug: "luna-live", id: event.id };
     saveSession(session);
   });
   function transport(
@@ -85,7 +85,9 @@ describe("Selection and reservation", () => {
     ).toHaveLength(1);
     finish(Response.json({ data: { id: "booked" } }, { status: 201 }));
     await waitFor(() =>
-      expect(navigation.router.push).toHaveBeenCalledWith("/reservas/booked"),
+      expect(navigation.router.push).toHaveBeenCalledWith(
+        "/t/luna-live/reservas/booked",
+      ),
     );
     const options = fetcher.mock.calls.find(([url]) =>
       String(url).endsWith("/bookings"),

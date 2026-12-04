@@ -11,6 +11,7 @@ use App\Models\CompensationRecord;
 use App\Models\OutboxMessage;
 use App\Models\Ticket;
 use App\Services\TicketGeneratorService;
+use App\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -18,6 +19,8 @@ use Tests\TestCase;
 class BookingAndTicketTest extends TestCase
 {
     use RefreshDatabase;
+
+    private const TENANT_ID = '10000000-0000-4000-8000-000000000001';
 
     private string $internalToken = 'change-me-internal-service-token-2026';
 
@@ -97,6 +100,11 @@ class BookingAndTicketTest extends TestCase
         $this->app->instance(AvailabilityClientInterface::class, $fakeClient);
     }
 
+    private function runInTenant(callable $callback): mixed
+    {
+        return $this->app->make(TenantContext::class)->runAs(self::TENANT_ID, $callback);
+    }
+
     public function test_create_booking_idempotency_rules_and_outbox(): void
     {
         $userId = (string) Str::uuid();
@@ -105,40 +113,53 @@ class BookingAndTicketTest extends TestCase
         $seat2 = (string) Str::uuid();
 
         // Missing X-User-Id -> 401
-        $this->postJson('/api/v1/bookings', ['event_id' => $eventId, 'seat_ids' => [$seat1]])
+        $this->withHeaders(['X-Tenant-Id' => self::TENANT_ID])
+            ->postJson('/api/v1/bookings', ['event_id' => $eventId, 'seat_ids' => [$seat1]])
             ->assertStatus(401)
             ->assertHeader('Content-Type', 'application/problem+json');
 
         // Missing Idempotency-Key -> 400
-        $this->withHeaders(['X-User-Id' => $userId])
+        $this->withHeaders(['X-Tenant-Id' => self::TENANT_ID, 'X-User-Id' => $userId])
             ->postJson('/api/v1/bookings', ['event_id' => $eventId, 'seat_ids' => [$seat1]])
             ->assertStatus(400)
             ->assertHeader('Content-Type', 'application/problem+json');
 
         // Valid creation -> 201 Created + booking.created outbox
         $payload = ['event_id' => $eventId, 'seat_ids' => [$seat1, $seat2]];
-        $res1 = $this->withHeaders(['X-User-Id' => $userId, 'Idempotency-Key' => 'key-001'])
-            ->postJson('/api/v1/bookings', $payload);
+        $res1 = $this->withHeaders([
+            'X-Tenant-Id' => self::TENANT_ID,
+            'X-User-Id' => $userId,
+            'Idempotency-Key' => 'key-001',
+        ])->postJson('/api/v1/bookings', $payload);
 
         $res1->assertStatus(201)
             ->assertJsonPath('data.status', 'PENDING')
-            ->assertJsonPath('data.total_amount_cents', 30000);
+            ->assertJsonPath('data.total_amount_cents', 30000)
+            ->assertJsonPath('data.tenant_id', self::TENANT_ID);
 
         $bookingId = $res1->json('data.id');
         $this->assertSame(1, $this->reserveCalls);
-        $this->assertDatabaseHas('outbox_messages', ['event_type' => 'booking.created', 'routing_key' => 'booking.created']);
+        $this->runInTenant(function (): void {
+            $this->assertDatabaseHas('outbox_messages', ['event_type' => 'booking.created', 'routing_key' => 'booking.created']);
+        });
 
         // Replay same key + same payload -> 200 OK without calling availability-service again
-        $res2 = $this->withHeaders(['X-User-Id' => $userId, 'Idempotency-Key' => 'key-001'])
-            ->postJson('/api/v1/bookings', $payload);
+        $res2 = $this->withHeaders([
+            'X-Tenant-Id' => self::TENANT_ID,
+            'X-User-Id' => $userId,
+            'Idempotency-Key' => 'key-001',
+        ])->postJson('/api/v1/bookings', $payload);
 
         $res2->assertStatus(200)
             ->assertJsonPath('data.id', $bookingId);
         $this->assertSame(1, $this->reserveCalls);
 
         // Same key + different payload -> 409 Conflict
-        $this->withHeaders(['X-User-Id' => $userId, 'Idempotency-Key' => 'key-001'])
-            ->postJson('/api/v1/bookings', ['event_id' => $eventId, 'seat_ids' => [(string) Str::uuid()]])
+        $this->withHeaders([
+            'X-Tenant-Id' => self::TENANT_ID,
+            'X-User-Id' => $userId,
+            'Idempotency-Key' => 'key-001',
+        ])->postJson('/api/v1/bookings', ['event_id' => $eventId, 'seat_ids' => [(string) Str::uuid()]])
             ->assertStatus(409)
             ->assertHeader('Content-Type', 'application/problem+json');
     }
@@ -149,30 +170,43 @@ class BookingAndTicketTest extends TestCase
         $otherUserId = (string) Str::uuid();
         $eventId = (string) Str::uuid();
 
-        $res = $this->withHeaders(['X-User-Id' => $ownerId, 'Idempotency-Key' => 'key-auth-1'])
-            ->postJson('/api/v1/bookings', ['event_id' => $eventId, 'seat_ids' => [(string) Str::uuid()]]);
+        $res = $this->withHeaders([
+            'X-Tenant-Id' => self::TENANT_ID,
+            'X-User-Id' => $ownerId,
+            'Idempotency-Key' => 'key-auth-1',
+        ])->postJson('/api/v1/bookings', ['event_id' => $eventId, 'seat_ids' => [(string) Str::uuid()]]);
         $bookingId = $res->json('data.id');
 
         // Other user -> 403
-        $this->withHeaders(['X-User-Id' => $otherUserId, 'X-User-Role' => 'USER'])
-            ->getJson("/api/v1/bookings/{$bookingId}")
+        $this->withHeaders([
+            'X-Tenant-Id' => self::TENANT_ID,
+            'X-User-Id' => $otherUserId,
+            'X-User-Role' => 'USER',
+        ])->getJson("/api/v1/bookings/{$bookingId}")
             ->assertStatus(403);
 
         // Admin -> 200
-        $this->withHeaders(['X-User-Id' => $otherUserId, 'X-User-Role' => 'ADMIN'])
-            ->getJson("/api/v1/bookings/{$bookingId}")
+        $this->withHeaders([
+            'X-Tenant-Id' => self::TENANT_ID,
+            'X-User-Id' => $otherUserId,
+            'X-User-Role' => 'ADMIN',
+        ])->getJson("/api/v1/bookings/{$bookingId}")
             ->assertStatus(200);
 
         // Internal lookup without token -> 403; with token -> 200
-        $this->getJson("/api/v1/internal/bookings/{$bookingId}")->assertStatus(403);
-        $this->withHeaders(['X-Internal-Service-Token' => $this->internalToken])
+        $this->withHeaders(['X-Tenant-Id' => self::TENANT_ID])
             ->getJson("/api/v1/internal/bookings/{$bookingId}")
+            ->assertStatus(403);
+        $this->withHeaders([
+            'X-Tenant-Id' => self::TENANT_ID,
+            'X-Internal-Service-Token' => $this->internalToken,
+        ])->getJson("/api/v1/internal/bookings/{$bookingId}")
             ->assertStatus(200)
             ->assertJsonPath('booking_id', $bookingId)
             ->assertJsonPath('status', 'PENDING');
 
         // Tickets on PENDING booking -> 409
-        $this->withHeaders(['X-User-Id' => $ownerId])
+        $this->withHeaders(['X-Tenant-Id' => self::TENANT_ID, 'X-User-Id' => $ownerId])
             ->getJson("/api/v1/bookings/{$bookingId}/tickets")
             ->assertStatus(409);
     }
@@ -181,17 +215,21 @@ class BookingAndTicketTest extends TestCase
     {
         $userId = (string) Str::uuid();
         $eventId = (string) Str::uuid();
-        $res = $this->withHeaders(['X-User-Id' => $userId, 'Idempotency-Key' => 'key-pay-ok'])
-            ->postJson('/api/v1/bookings', [
-                'event_id' => $eventId,
-                'seat_ids' => [(string) Str::uuid(), (string) Str::uuid()],
-            ]);
+        $res = $this->withHeaders([
+            'X-Tenant-Id' => self::TENANT_ID,
+            'X-User-Id' => $userId,
+            'Idempotency-Key' => 'key-pay-ok',
+        ])->postJson('/api/v1/bookings', [
+            'event_id' => $eventId,
+            'seat_ids' => [(string) Str::uuid(), (string) Str::uuid()],
+        ]);
         $bookingId = $res->json('data.id');
 
         /** @var BookingsMessageHandler $handler */
         $handler = $this->app->make(BookingsMessageHandler::class);
         $envelope = json_encode([
             'message_id' => (string) Str::uuid(),
+            'tenant_id' => self::TENANT_ID,
             'event_type' => 'payment.approved',
             'occurred_at' => now()->utc()->toIso8601String(),
             'correlation_id' => (string) Str::uuid(),
@@ -203,12 +241,14 @@ class BookingAndTicketTest extends TestCase
         // Duplicate delivery -> ACK without duplicating tickets
         $this->assertSame('ack', $handler->processRawMessage($envelope, 'payment.approved', [0]));
 
-        $this->assertDatabaseHas('bookings', ['id' => $bookingId, 'status' => 'CONFIRMED']);
-        $this->assertSame(2, Ticket::query()->where('booking_id', $bookingId)->count());
-        $this->assertDatabaseHas('outbox_messages', ['event_type' => 'booking.confirmed']);
-        $this->assertDatabaseHas('outbox_messages', ['event_type' => 'ticket.issued']);
+        $this->runInTenant(function () use ($bookingId): void {
+            $this->assertDatabaseHas('bookings', ['id' => $bookingId, 'status' => 'CONFIRMED']);
+            $this->assertSame(2, Ticket::query()->where('booking_id', $bookingId)->count());
+            $this->assertDatabaseHas('outbox_messages', ['event_type' => 'booking.confirmed']);
+            $this->assertDatabaseHas('outbox_messages', ['event_type' => 'ticket.issued']);
+        });
 
-        $ticketsRes = $this->withHeaders(['X-User-Id' => $userId])
+        $ticketsRes = $this->withHeaders(['X-Tenant-Id' => self::TENANT_ID, 'X-User-Id' => $userId])
             ->getJson("/api/v1/bookings/{$bookingId}/tickets")
             ->assertStatus(200)
             ->assertJsonCount(2, 'tickets');
@@ -216,11 +256,11 @@ class BookingAndTicketTest extends TestCase
         $firstTicket = $ticketsRes->json('tickets.0');
         $this->assertTrue(TicketGeneratorService::verifyQrPayloadSignature(
             $firstTicket['qr_payload'],
-            (string) ($firstTicket['tenant_id'] ?? ''),
+            self::TENANT_ID,
         ));
         $this->assertStringStartsWith('data:image/svg+xml;base64,', $firstTicket['qr_svg_data_uri']);
 
-        $this->withHeaders(['X-User-Id' => $userId])
+        $this->withHeaders(['X-Tenant-Id' => self::TENANT_ID, 'X-User-Id' => $userId])
             ->getJson("/api/v1/tickets/{$firstTicket['ticket_code']}")
             ->assertStatus(200)
             ->assertJsonPath('data.ticket_code', $firstTicket['ticket_code']);
@@ -230,8 +270,11 @@ class BookingAndTicketTest extends TestCase
     {
         $userId = (string) Str::uuid();
         $eventId = (string) Str::uuid();
-        $res = $this->withHeaders(['X-User-Id' => $userId, 'Idempotency-Key' => 'key-confirm-409'])
-            ->postJson('/api/v1/bookings', ['event_id' => $eventId, 'seat_ids' => [(string) Str::uuid()]]);
+        $res = $this->withHeaders([
+            'X-Tenant-Id' => self::TENANT_ID,
+            'X-User-Id' => $userId,
+            'Idempotency-Key' => 'key-confirm-409',
+        ])->postJson('/api/v1/bookings', ['event_id' => $eventId, 'seat_ids' => [(string) Str::uuid()]]);
         $bookingId = $res->json('data.id');
 
         /** @var BookingsMessageHandler $handler */
@@ -241,6 +284,7 @@ class BookingAndTicketTest extends TestCase
         $this->confirmStatusToReturn = 503;
         $env503 = json_encode([
             'message_id' => (string) Str::uuid(),
+            'tenant_id' => self::TENANT_ID,
             'event_type' => 'payment.approved',
             'occurred_at' => now()->utc()->toIso8601String(),
             'correlation_id' => (string) Str::uuid(),
@@ -248,12 +292,15 @@ class BookingAndTicketTest extends TestCase
             'payload' => ['booking_id' => $bookingId],
         ], JSON_THROW_ON_ERROR);
         $this->assertSame('nack_dlq', $handler->processRawMessage($env503, 'payment.approved', [0, 0]));
-        $this->assertDatabaseHas('bookings', ['id' => $bookingId, 'status' => 'PENDING']);
+        $this->runInTenant(function () use ($bookingId): void {
+            $this->assertDatabaseHas('bookings', ['id' => $bookingId, 'status' => 'PENDING']);
+        });
 
         // 409 -> CANCELLED (SEAT_CONFIRMATION_FAILED) + compensation_records + 0 tickets
         $this->confirmStatusToReturn = 409;
         $env409 = json_encode([
             'message_id' => (string) Str::uuid(),
+            'tenant_id' => self::TENANT_ID,
             'event_type' => 'payment.approved',
             'occurred_at' => now()->utc()->toIso8601String(),
             'correlation_id' => (string) Str::uuid(),
@@ -262,40 +309,66 @@ class BookingAndTicketTest extends TestCase
         ], JSON_THROW_ON_ERROR);
         $this->assertSame('ack', $handler->processRawMessage($env409, 'payment.approved', [0]));
 
-        $this->assertDatabaseHas('bookings', [
-            'id' => $bookingId,
-            'status' => 'CANCELLED',
-            'cancellation_reason' => 'SEAT_CONFIRMATION_FAILED',
-        ]);
-        $this->assertSame(0, Ticket::query()->where('booking_id', $bookingId)->count());
-        $this->assertSame(1, CompensationRecord::query()->where('booking_id', $bookingId)->count());
+        $this->runInTenant(function () use ($bookingId): void {
+            $this->assertDatabaseHas('bookings', [
+                'id' => $bookingId,
+                'status' => 'CANCELLED',
+                'cancellation_reason' => 'SEAT_CONFIRMATION_FAILED',
+            ]);
+            $this->assertSame(0, Ticket::query()->where('booking_id', $bookingId)->count());
+            $this->assertSame(1, CompensationRecord::query()->where('booking_id', $bookingId)->count());
+        });
     }
 
     public function test_manual_cancellation_is_owned_and_records_release_event(): void
     {
         $userId = (string) Str::uuid();
-        $created = $this->withHeaders(['X-User-Id' => $userId, 'Idempotency-Key' => 'manual-cancel'])
-            ->postJson('/api/v1/bookings', ['event_id' => (string) Str::uuid(), 'seat_ids' => [(string) Str::uuid()]])->assertCreated();
+        $created = $this->withHeaders([
+            'X-Tenant-Id' => self::TENANT_ID,
+            'X-User-Id' => $userId,
+            'Idempotency-Key' => 'manual-cancel',
+        ])->postJson('/api/v1/bookings', ['event_id' => (string) Str::uuid(), 'seat_ids' => [(string) Str::uuid()]])->assertCreated();
         $id = $created->json('data.id');
-        $this->withHeaders(['X-User-Id' => (string) Str::uuid()])->postJson("/api/v1/bookings/{$id}/cancel")->assertForbidden();
-        $this->withHeaders(['X-User-Id' => $userId])->postJson("/api/v1/bookings/{$id}/cancel")->assertOk();
-        $this->assertDatabaseHas('bookings', ['id' => $id, 'status' => 'CANCELLED', 'cancellation_reason' => 'USER_CANCELLED']);
-        $this->assertDatabaseHas('booking_items', ['booking_id' => $id, 'is_active' => false]);
-        $this->assertDatabaseHas('outbox_messages', ['event_type' => 'booking.cancelled']);
-        $this->withHeaders(['X-User-Id' => $userId])->postJson("/api/v1/bookings/{$id}/cancel")->assertConflict();
+
+        $this->withHeaders(['X-Tenant-Id' => self::TENANT_ID, 'X-User-Id' => (string) Str::uuid()])
+            ->postJson("/api/v1/bookings/{$id}/cancel")
+            ->assertForbidden();
+        $this->withHeaders(['X-Tenant-Id' => self::TENANT_ID, 'X-User-Id' => $userId])
+            ->postJson("/api/v1/bookings/{$id}/cancel")
+            ->assertOk();
+
+        $this->runInTenant(function () use ($id): void {
+            $this->assertDatabaseHas('bookings', ['id' => $id, 'status' => 'CANCELLED', 'cancellation_reason' => 'USER_CANCELLED']);
+            $this->assertDatabaseHas('booking_items', ['booking_id' => $id, 'is_active' => false]);
+            $this->assertDatabaseHas('outbox_messages', ['event_type' => 'booking.cancelled']);
+        });
+
+        $this->withHeaders(['X-Tenant-Id' => self::TENANT_ID, 'X-User-Id' => $userId])
+            ->postJson("/api/v1/bookings/{$id}/cancel")
+            ->assertConflict();
     }
 
     public function test_persistence_failure_compensates_seats_and_does_not_store_idempotency_receipt(): void
     {
-        Booking::creating(function (): void { throw new \RuntimeException('Simulated persistence failure'); });
+        Booking::creating(function (): void {
+            throw new \RuntimeException('Simulated persistence failure');
+        });
         try {
-            $this->withHeaders(['X-User-Id' => (string) Str::uuid(), 'Idempotency-Key' => 'failed-persistence'])
-                ->postJson('/api/v1/bookings', ['event_id' => (string) Str::uuid(), 'seat_ids' => [(string) Str::uuid()]])->assertStatus(500);
+            $this->withHeaders([
+                'X-Tenant-Id' => self::TENANT_ID,
+                'X-User-Id' => (string) Str::uuid(),
+                'Idempotency-Key' => 'failed-persistence',
+            ])->postJson('/api/v1/bookings', ['event_id' => (string) Str::uuid(), 'seat_ids' => [(string) Str::uuid()]])
+                ->assertStatus(500);
+
             $this->assertCount(1, $this->releaseCalls);
             $this->assertSame('COMPENSATION', $this->releaseCalls[0]['reason']);
-            $this->assertDatabaseCount('bookings', 0);
-            $this->assertDatabaseCount('idempotency_records', 0);
-            $this->assertDatabaseCount('outbox_messages', 0);
+
+            $this->runInTenant(function (): void {
+                $this->assertDatabaseCount('bookings', 0);
+                $this->assertDatabaseCount('idempotency_records', 0);
+                $this->assertDatabaseCount('outbox_messages', 0);
+            });
         } finally {
             Booking::flushEventListeners();
         }
@@ -307,26 +380,39 @@ class BookingAndTicketTest extends TestCase
         $eventId = (string) Str::uuid();
 
         // Create booking that expires
-        $resExpired = $this->withHeaders(['X-User-Id' => $userId, 'Idempotency-Key' => 'key-exp-1'])
-            ->postJson('/api/v1/bookings', ['event_id' => $eventId, 'seat_ids' => [(string) Str::uuid()]]);
+        $resExpired = $this->withHeaders([
+            'X-Tenant-Id' => self::TENANT_ID,
+            'X-User-Id' => $userId,
+            'Idempotency-Key' => 'key-exp-1',
+        ])->postJson('/api/v1/bookings', ['event_id' => $eventId, 'seat_ids' => [(string) Str::uuid()]]);
         $expiredBookingId = $resExpired->json('data.id');
-        Booking::query()->where('id', $expiredBookingId)->update(['expires_at' => now()->subMinute()]);
+        $this->runInTenant(static function () use ($expiredBookingId): void {
+            Booking::query()->where('id', $expiredBookingId)->update(['expires_at' => now()->subMinute()]);
+        });
 
         $this->artisan('bookings:expire')->assertExitCode(0);
-        $this->assertDatabaseHas('bookings', [
-            'id' => $expiredBookingId,
-            'status' => BookingStatus::EXPIRED->value,
-            'cancellation_reason' => 'EXPIRED',
-        ]);
-        $this->assertDatabaseHas('outbox_messages', ['event_type' => 'booking.expired']);
+        $this->runInTenant(function () use ($expiredBookingId): void {
+            $this->assertDatabaseHas('bookings', [
+                'id' => $expiredBookingId,
+                'status' => BookingStatus::EXPIRED->value,
+                'cancellation_reason' => 'EXPIRED',
+            ]);
+            $this->assertDatabaseHas('outbox_messages', ['event_type' => 'booking.expired']);
+        });
 
         // Create a confirmed booking and a pending booking on the same event, then consume event.cancelled
-        $resConf = $this->withHeaders(['X-User-Id' => $userId, 'Idempotency-Key' => 'key-evc-1'])
-            ->postJson('/api/v1/bookings', ['event_id' => $eventId, 'seat_ids' => [(string) Str::uuid()]]);
+        $resConf = $this->withHeaders([
+            'X-Tenant-Id' => self::TENANT_ID,
+            'X-User-Id' => $userId,
+            'Idempotency-Key' => 'key-evc-1',
+        ])->postJson('/api/v1/bookings', ['event_id' => $eventId, 'seat_ids' => [(string) Str::uuid()]]);
         $confirmedId = $resConf->json('data.id');
 
-        $resPend = $this->withHeaders(['X-User-Id' => $userId, 'Idempotency-Key' => 'key-evc-2'])
-            ->postJson('/api/v1/bookings', ['event_id' => $eventId, 'seat_ids' => [(string) Str::uuid()]]);
+        $resPend = $this->withHeaders([
+            'X-Tenant-Id' => self::TENANT_ID,
+            'X-User-Id' => $userId,
+            'Idempotency-Key' => 'key-evc-2',
+        ])->postJson('/api/v1/bookings', ['event_id' => $eventId, 'seat_ids' => [(string) Str::uuid()]]);
         $pendingId = $resPend->json('data.id');
 
         /** @var BookingsMessageHandler $handler */
@@ -334,6 +420,7 @@ class BookingAndTicketTest extends TestCase
 
         $payEnv = json_encode([
             'message_id' => (string) Str::uuid(),
+            'tenant_id' => self::TENANT_ID,
             'event_type' => 'payment.approved',
             'occurred_at' => now()->utc()->toIso8601String(),
             'correlation_id' => (string) Str::uuid(),
@@ -344,6 +431,7 @@ class BookingAndTicketTest extends TestCase
 
         $cancelEventEnv = json_encode([
             'message_id' => (string) Str::uuid(),
+            'tenant_id' => self::TENANT_ID,
             'event_type' => 'event.cancelled',
             'occurred_at' => now()->utc()->toIso8601String(),
             'correlation_id' => (string) Str::uuid(),
@@ -352,10 +440,12 @@ class BookingAndTicketTest extends TestCase
         ], JSON_THROW_ON_ERROR);
         $this->assertSame('ack', $handler->processRawMessage($cancelEventEnv, 'event.cancelled', [0]));
 
-        $this->assertDatabaseHas('bookings', ['id' => $confirmedId, 'status' => 'CANCELLED', 'cancellation_reason' => 'EVENT_CANCELLED']);
-        $this->assertDatabaseHas('bookings', ['id' => $pendingId, 'status' => 'CANCELLED', 'cancellation_reason' => 'EVENT_CANCELLED']);
-        $this->assertDatabaseHas('tickets', ['booking_id' => $confirmedId, 'status' => TicketStatus::VOIDED->value]);
-        $this->assertDatabaseHas('compensation_records', ['booking_id' => $confirmedId, 'reason' => 'EVENT_CANCELLED']);
-        $this->assertGreaterThanOrEqual(2, OutboxMessage::query()->where('event_type', 'booking.cancelled')->count());
+        $this->runInTenant(function () use ($confirmedId, $pendingId): void {
+            $this->assertDatabaseHas('bookings', ['id' => $confirmedId, 'status' => 'CANCELLED', 'cancellation_reason' => 'EVENT_CANCELLED']);
+            $this->assertDatabaseHas('bookings', ['id' => $pendingId, 'status' => 'CANCELLED', 'cancellation_reason' => 'EVENT_CANCELLED']);
+            $this->assertDatabaseHas('tickets', ['booking_id' => $confirmedId, 'status' => TicketStatus::VOIDED->value]);
+            $this->assertDatabaseHas('compensation_records', ['booking_id' => $confirmedId, 'reason' => 'EVENT_CANCELLED']);
+            $this->assertGreaterThanOrEqual(2, OutboxMessage::query()->where('event_type', 'booking.cancelled')->count());
+        });
     }
 }

@@ -4,50 +4,59 @@
 
 ## 1. Migraciones
 
+> **Nota sobre roles PostgreSQL y RLS:** en tiempo de ejecución, la conexión predeterminada `pgsql` utiliza los roles restringidos `*_app` (`NOSUPERUSER NOBYPASSRLS`) para hacer cumplir Row-Level Security. Todo comando DDL (`migrate`, `migrate:fresh`, `migrate:rollback`) debe ejecutarse explícitamente con `--database=pgsql_admin` (que usa los roles dueños `*_user`).
+
 ### Correr migraciones en todos los microservicios
 ```powershell
 foreach ($svc in @('ticketing-events-service','ticketing-availability-service','ticketing-bookings-service','ticketing-payments-service')) {
-    docker exec $svc php artisan migrate --force
+    docker exec $svc php artisan migrate --database=pgsql_admin --force
 }
 ```
 
 ### Correr migraciones por servicio
 ```powershell
-docker exec ticketing-events-service php artisan migrate --force
-docker exec ticketing-availability-service php artisan migrate --force
-docker exec ticketing-bookings-service php artisan migrate --force
-docker exec ticketing-payments-service php artisan migrate --force
+docker exec ticketing-events-service php artisan migrate --database=pgsql_admin --force
+docker exec ticketing-availability-service php artisan migrate --database=pgsql_admin --force
+docker exec ticketing-bookings-service php artisan migrate --database=pgsql_admin --force
+docker exec ticketing-payments-service php artisan migrate --database=pgsql_admin --force
 ```
 
 ### Ver estado de migraciones
 ```powershell
-docker exec ticketing-events-service php artisan migrate:status
-docker exec ticketing-availability-service php artisan migrate:status
-docker exec ticketing-bookings-service php artisan migrate:status
-docker exec ticketing-payments-service php artisan migrate:status
+docker exec ticketing-events-service php artisan migrate:status --database=pgsql_admin
+docker exec ticketing-availability-service php artisan migrate:status --database=pgsql_admin
+docker exec ticketing-bookings-service php artisan migrate:status --database=pgsql_admin
+docker exec ticketing-payments-service php artisan migrate:status --database=pgsql_admin
 ```
 
 ### Revertir el último lote (`rollback`)
 ```powershell
-docker exec ticketing-events-service php artisan migrate:rollback --force
-docker exec ticketing-availability-service php artisan migrate:rollback --force
-docker exec ticketing-bookings-service php artisan migrate:rollback --force
-docker exec ticketing-payments-service php artisan migrate:rollback --force
+docker exec ticketing-events-service php artisan migrate:rollback --database=pgsql_admin --force
+docker exec ticketing-availability-service php artisan migrate:rollback --database=pgsql_admin --force
+docker exec ticketing-bookings-service php artisan migrate:rollback --database=pgsql_admin --force
+docker exec ticketing-payments-service php artisan migrate:rollback --database=pgsql_admin --force
 ```
 
 ---
 
-## 2. Seeders
+## 2. Seeders Multitenant y Credenciales Demo
+
+El flujo recomendado para inicializar migraciones y datos demo de ambos inquilinos (`luna-live` y `arena-pro`) es:
 
 ```powershell
-# 1. Sembrar eventos, organizadores y localidades (VIP, Tribuna, General)
-docker exec ticketing-events-service php artisan db:seed --force
+.\scripts\seed-demo.ps1
+```
 
-# 2. Hidratar los asientos en availability_db vía RabbitMQ
-docker exec ticketing-events-service php artisan events:sync-seats
+Credenciales sembradas (contraseña: `password`):
+- **`luna-live`:** `admin@luna-live.test` (`ADMIN`), `user1@luna-live.test` y `user2@luna-live.test` (`USER`)
+- **`arena-pro`:** `admin@arena-pro.test` (`ADMIN`), `user1@arena-pro.test` y `user2@arena-pro.test` (`USER`)
+- **Plataforma (`/platform/ingresar`):** `superadmin@platform.local` (`SUPER_ADMIN`)
 
-# 3. Sembrar usuarios de prueba en Redis (api-gateway)
-docker exec ticketing-api-gateway php artisan db:seed --force
+Ejecución manual paso a paso:
+```powershell
+foreach ($svc in @('ticketing-events-service','ticketing-availability-service','ticketing-bookings-service','ticketing-payments-service','ticketing-api-gateway')) {
+    docker exec $svc php artisan db:seed --force
+}
 ```
 
 ---
@@ -56,14 +65,13 @@ docker exec ticketing-api-gateway php artisan db:seed --force
 
 ### Borrar todas las tablas, volver a migrar y resembrar (`migrate:fresh`)
 ```powershell
-docker exec ticketing-events-service php artisan migrate:fresh --seed --force
-docker exec ticketing-availability-service php artisan migrate:fresh --force
-docker exec ticketing-bookings-service php artisan migrate:fresh --force
-docker exec ticketing-payments-service php artisan migrate:fresh --force
+docker exec ticketing-events-service php artisan migrate:fresh --database=pgsql_admin --force
+docker exec ticketing-availability-service php artisan migrate:fresh --database=pgsql_admin --force
+docker exec ticketing-bookings-service php artisan migrate:fresh --database=pgsql_admin --force
+docker exec ticketing-payments-service php artisan migrate:fresh --database=pgsql_admin --force
 
-# Hidratar asientos y usuarios nuevamente
-docker exec ticketing-events-service php artisan events:sync-seats
-docker exec ticketing-api-gateway php artisan db:seed --force
+# Sembrar nuevamente datos demo multitenant (luna-live, arena-pro y plataforma)
+.\scripts\seed-demo.ps1
 ```
 
 ### Vaciar solo reservas/pagos y liberar asientos (sin borrar eventos)

@@ -1,12 +1,31 @@
-# Butaca · Sistema de reserva y venta de entradas
+# Butaca · Sistema multitenant de reserva y venta de entradas
 
-Backend de microservicios Laravel 12, PostgreSQL por servicio, Redis y RabbitMQ. Frontend React / Next.js / TypeScript. El catálogo público, las reservas, los pagos simulados y las entradas se exponen a través del gateway; las operaciones administrativas de eventos requieren rol ADMIN.
+Backend de microservicios Laravel 12 con arquitectura **multitenant aislada por inquilino (*tenant*)**, PostgreSQL 16 por servicio con **Row-Level Security (RLS)**, Redis 7 y RabbitMQ 3.13. Frontend React 19 / Next.js 16 / TypeScript con espacios separados por rol (`USER`, `ADMIN` y `SUPER_ADMIN`).
 
 ## Estado
 
-Plataforma **completa y verificada en Docker** (4 microservicios Laravel 12 + `api-gateway` + frontend React 19 / Next.js 16 standalone + 4 PostgreSQL aislados + Redis 7 + RabbitMQ 3.13 + 2 workers + 4 schedulers).
+Plataforma **multitenant completa y verificada en Docker** (4 microservicios Laravel 12 + `api-gateway` + frontend React 19 / Next.js 16 standalone + 4 PostgreSQL 16 aislados con RLS estricto + Redis 7 + RabbitMQ 3.13 + 2 workers + 4 schedulers).
 
-El checklist verificable del backend está 100% cerrado en [tasks-backend.md](openspec/changes/mvp-ticketing-platform/tasks-backend.md). Todas las suites PHPUnit, la concurrencia en PostgreSQL + Redis, la entrega real y DLQ en RabbitMQ y el flujo E2E desde `http://localhost:4200` fueron ejecutados y verificados contra el stack Docker real.
+Los checklists verificables están 100% cerrados en [tasks-backend.md](openspec/changes/mvp-ticketing-platform/tasks-backend.md) y [tasks-multitenant.md](openspec/changes/multitenant-support/tasks-multitenant.md). Todas las suites PHPUnit en los 5 servicios (ejecutadas bajo roles `*_app` `NOSUPERUSER NOBYPASSRLS` contra `*_test`), la concurrencia multitenant real, Vitest y Playwright E2E contra `http://localhost:4200` fueron ejecutados y aprobados.
+
+## Arquitectura Multitenant (Shared DB + PostgreSQL RLS)
+
+El aislamiento lógico entre organizaciones (*tenants*) se aplica con **defensa en profundidad en tres capas**:
+
+1. **Frontera HTTP en `api-gateway` (`ResolveTenantMiddleware` + `SimulatedBearerAuthMiddleware`):**
+   - Elimina cualquier encabezado `X-Tenant-Id` entrante del cliente.
+   - Resuelve el inquilino por `X-Tenant-Slug` o por subdominio del encabezado `Host` (ej. `luna-live.localhost`, `arena-pro.localhost`) rechazando conflictos (`400 tenant-header-conflict`), ausencia (`400 tenant-required`), inexistencia (`404 tenant-not-found`) o estado suspendido (`403 tenant-suspended`).
+   - Particiona usuarios y tokens Bearer en Redis (`gateway:tenant:{tenant_id}:user:{email}`, `gateway:tenant:{tenant_id}:token:{sha256}`) y valida `token.tenant_id === resolved_tenant.id` (`403 tenant-mismatch`).
+   - Inyecta `X-Tenant-Id` (UUID canónico) y `X-Tenant-Slug` confiables hacia los microservicios downstream.
+2. **Capa de aplicación (`TenantContext` + Global Scope):**
+   - `RequireTenantContextMiddleware` exige `X-Tenant-Id` válido en todo `/api/v1/*` downstream y ejecuta `SET LOCAL app.current_tenant_id = '<uuid>'` en cada transacción y consulta PostgreSQL.
+   - Los consumidores RabbitMQ (`ValidateEventEnvelopeMiddleware` + `TenantConsumerContextMiddleware`) validan el sobre v2 con `tenant_id` (enrutando sobres inválidos a DLQ), establecen `TenantContext` dentro de la transacción y lo limpian en `finally`.
+   - Los códigos QR firman 6 segmentos con HMAC-SHA256 vinculados al `tenant_id`: `{tenant_id}|{ticket_code}|{event_id}|{seat_id}|{issued_at}|{hmac_sha256}`.
+3. **Motor PostgreSQL (Shared DB + RLS estricto y separación de roles):**
+   - Todas las tablas de negocio y soporte incluyen `tenant_id UUID NOT NULL` con claves únicas y llaves foráneas compuestas por `tenant_id`, y tienen habilitado `ENABLE ROW LEVEL SECURITY` y `FORCE ROW LEVEL SECURITY`.
+   - **Rol de ejecución (`pgsql` → `events_app`, `availability_app`, `bookings_app`, `payments_app`):** configurado como `NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS`. Sin `app.current_tenant_id`, toda lectura retorna `0` filas y toda escritura falla con `SQLSTATE 42501`.
+   - **Rol administrativo DDL (`pgsql_admin` → `events_user`, `availability_user`, `bookings_user`, `payments_user`):** reservado exclusivamente para ejecutar migraciones (`php artisan migrate --database=pgsql_admin --force`).
+   - **Agregación de plataforma sin PII:** `GET /api/v1/internal/platform/metrics` consulta funciones PostgreSQL `SECURITY DEFINER` de solo lectura (`platform_*_metrics`) que devuelven únicamente conteos y sumas agrupadas por `tenant_id` sin exponer PII ni otorgar `BYPASSRLS`.
 
 ## Preparación local con Docker
 
@@ -26,10 +45,10 @@ foreach ($backendService in $backendServices) {
     docker compose run --rm --no-deps $backendService php artisan key:generate --force
 }
 foreach ($backendService in @('events-service', 'availability-service', 'bookings-service', 'payments-service')) {
-    docker compose run --rm --no-deps $backendService php artisan migrate --force
+    docker compose run --rm --no-deps $backendService php artisan migrate --database=pgsql_admin --force
 }
-docker compose run --rm --no-deps api-gateway php artisan db:seed --force
-docker compose run --rm --no-deps events-service php artisan db:seed --force
+# Sembrado reproducible multitenant (luna-live, arena-pro y superadmin@platform.local)
+.\scripts\seed-demo.ps1
 node scripts/generate-api-contracts.mjs
 docker compose up -d api-gateway events-service availability-service bookings-service payments-service availability-worker bookings-worker events-scheduler availability-scheduler bookings-scheduler payments-scheduler
 ```
@@ -46,17 +65,53 @@ El gateway usa Redis para los cinco usuarios simulados y los tokens opacos con v
 
 Los puertos 8001–8004 son únicamente de depuración en loopback. El frontend usa `/api/v1` y Next.js lo reenvía al gateway. Para iniciar el frontend consultar [frontend/README.md](frontend/README.md).
 
-## Usuarios y flujo de demostración
+## Tenants demo, roles y experiencias de usuario
 
-Usuarios: `admin@ticketing.test` y `user1@ticketing.test` a `user4@ticketing.test`. Contraseña de demostración: `password`.
+El script `.\scripts\seed-demo.ps1` siembra dos organizaciones activas y la cuenta global de plataforma (contraseña para todas las cuentas demo: `password`):
 
-1. `POST /api/v1/auth/login` con correo y contraseña; usar el token retornado como Bearer. `GET /api/v1/auth/me` devuelve el objeto de usuario.
-2. Consultar `GET /api/v1/events` y `/events/{eventId}/seats`.
-3. Crear `POST /api/v1/bookings` con `event_id`, `seat_ids` e `Idempotency-Key` nueva por intención. La reserva vence a los 600 segundos por defecto.
-4. Crear `POST /api/v1/payments` con `booking_id`, `amount_cents`, `currency: USD`, `payment_method` y `simulation_mode: APPROVE`, `REJECT` o `AUTO`. Usar otra clave de idempotencia para la intención de pago.
-5. Un pago registrado responde `201`, incluido el rechazado. La confirmación de reserva y la emisión de entradas son asíncronas: consultar la reserva hasta su estado final y después `/bookings/{bookingId}/tickets`.
+| Tenant / Ámbito | Slug | Rol | Correo | Experiencia y restricciones |
+|---|---|---|---|---|
+| **Luna Live Entertainment** | `luna-live` | `USER` | `user1@luna-live.test`, `user2@luna-live.test` | Catálogo `/t/luna-live`, selección de asientos, reservas, pagos y entradas QR. Sin acceso a `/admin/*` ni `/platform/*`. |
+| **Luna Live Entertainment** | `luna-live` | `ADMIN` | `admin@luna-live.test` | Panel `/t/luna-live/admin`: gestión de eventos/localidades, `/t/luna-live/admin/ventas` y pestaña «Boletos vendidos». **No puede comprar ni pagar** (`403 role-forbidden-purchase` en backend y redirección automática fuera de rutas de compra). |
+| **Arena Pro Deportes & Shows** | `arena-pro` | `USER` | `user1@arena-pro.test`, `user2@arena-pro.test` | Catálogo `/t/arena-pro` y flujo completo de compra aislado de `luna-live`. |
+| **Arena Pro Deportes & Shows** | `arena-pro` | `ADMIN` | `admin@arena-pro.test` | Panel `/t/arena-pro/admin` (eventos, ventas y boletos emitidos exclusivamente de `arena-pro`). |
+| **Consola Global** | *(plataforma)* | `SUPER_ADMIN` | `superadmin@platform.local` | Consola `/platform/ingresar` → `/platform` y `/platform/tenants/{tenantId}`: KPIs globales, métricas por tenant sin PII y creación/suspensión/activación de tenants. Sin compra ni edición de eventos de tenant. |
 
-Reenviar la misma clave y payload devuelve `200` con la respuesta guardada; cambiar el payload devuelve `409`. No reutilizar claves entre intenciones ni usuarios. Ante `503`, conservar clave y payload al reintentar y respetar `Retry-After`. La base de datos conserva la autoridad sobre los recibos aunque Redis falle.
+### Ejemplos `curl` con `X-Tenant-Slug` y subdominio
+
+```powershell
+# 1. Listar organizaciones activas (sin X-Tenant-Slug)
+curl.exe -s http://localhost:8000/api/v1/tenants
+
+# 2. Consultar catálogo de luna-live mediante encabezado X-Tenant-Slug
+curl.exe -s -H "X-Tenant-Slug: luna-live" http://localhost:8000/api/v1/events
+
+# 3. Consultar catálogo de arena-pro mediante subdominio en Host
+curl.exe -s -H "Host: arena-pro.localhost:8000" http://localhost:8000/api/v1/events
+
+# 4. Iniciar sesión como USER en luna-live y crear una reserva
+curl.exe -s -X POST http://localhost:8000/api/v1/auth/login `
+  -H "Content-Type: application/json" -H "X-Tenant-Slug: luna-live" `
+  -d '{"email":"user1@luna-live.test","password":"password"}'
+
+# 5. Consultar ventas como ADMIN en luna-live
+curl.exe -s -H "X-Tenant-Slug: luna-live" -H "Authorization: Bearer <ADMIN_TOKEN>" `
+  "http://localhost:8000/api/v1/admin/bookings?page=1&per_page=20"
+
+# 6. Iniciar sesión como SUPER_ADMIN y consultar métricas globales de plataforma
+curl.exe -s -X POST http://localhost:8000/api/v1/platform/auth/login `
+  -H "Content-Type: application/json" `
+  -d '{"email":"superadmin@platform.local","password":"password"}'
+curl.exe -s -H "Authorization: Bearer <SUPER_ADMIN_TOKEN>" `
+  http://localhost:8000/api/v1/platform/metrics/overview
+```
+
+1. `POST /api/v1/auth/login` (con `X-Tenant-Slug` o subdominio) emite un token Bearer vinculado al `tenant_id`.
+2. `POST /api/v1/bookings` (exclusivo para `USER`) bloquea asientos en `availability-service` bajo `TenantContext` + RLS con TTL de 600 s.
+3. `POST /api/v1/payments` (exclusivo para `USER`) valida la reserva y publica `payment.approved` o `payment.rejected` en RabbitMQ con sobre v2 (`tenant_id`).
+4. `bookings-worker` confirma la reserva y emite boletos con código QR de 6 segmentos firmados con `tenant_id`.
+
+Reenviar la misma `Idempotency-Key` y payload dentro del mismo tenant devuelve `200`; cambiar el payload devuelve `409`. Usar la misma `Idempotency-Key` en dos tenants distintos no colisiona (`201` en ambos). Ante `503`, conservar clave y payload al reintentar y respetar `Retry-After`.
 
 El importe siempre se contrasta contra la reserva, la identidad proviene del gateway y el índice parcial de PostgreSQL impide dos pagos aprobados por reserva. Estas garantías deben comprobarse con las pruebas concurrentes pendientes antes de considerar validado el comportamiento bajo carga.
 
@@ -68,20 +123,25 @@ La generación alternativa con `php artisan l5-swagger:generate` requiere acceso
 
 ## Pruebas
 
-Las configuraciones PHPUnit de los cuatro servicios de negocio apuntan a bases separadas `events_test`, `availability_test`, `bookings_test` y `payments_test`, nunca a las bases normales. Crear una vez esas bases con el usuario correspondiente, por ejemplo:
+Las configuraciones PHPUnit de los cuatro servicios de negocio apuntan a bases separadas `events_test`, `availability_test`, `bookings_test` y `payments_test`. `TestCase::setUpTraits()` ejecuta `migrate:fresh --database=pgsql_admin` (rol dueño DDL) una sola vez por corrida y ejecuta cada prueba dentro de transacciones bajo el rol restringido `*_app` (`NOSUPERUSER NOBYPASSRLS`) para validar PostgreSQL RLS real.
 
 ```powershell
-docker compose exec -T events-db createdb -U events_user events_test
-docker compose exec -T availability-db createdb -U availability_user availability_test
-docker compose exec -T bookings-db createdb -U bookings_user bookings_test
-docker compose exec -T payments-db createdb -U payments_user payments_test
-foreach ($backendService in @('events-service', 'availability-service', 'bookings-service', 'payments-service', 'api-gateway')) {
-    docker compose exec -T $backendService php artisan test
+# 1. PHPUnit en los 5 servicios backend (contra PostgreSQL *_test y roles *_app)
+foreach ($backendService in @('api-gateway', 'events-service', 'availability-service', 'bookings-service', 'payments-service')) {
+    docker exec "ticketing-$backendService" php artisan test --without-tty
 }
+
+# 2. Frontend: lint, typecheck, Vitest y Playwright E2E contra http://localhost:4200
+Push-Location frontend
+npm run lint
+npm run typecheck
+npm run test
+npm run test:e2e
+Pop-Location
+
+# 3. Validar docker-compose
 docker compose config --quiet
 ```
-
-Las pruebas con `RefreshDatabase` reconstruyen su base de pruebas. El gateway usa caché en memoria durante sus pruebas. Los escenarios reales de 50 reservas simultáneas, pagos concurrentes, expiración y entrega/recuperación del broker siguen registrados en las fases 6 y 8 del checklist.
 
 ## Análisis y mitigación de latencia al levantar y en ejecución
 
@@ -114,6 +174,6 @@ Si el equipo corre Docker Desktop en Windows o macOS y aún se percibe lentitud 
 
 ## Validación realizada en Docker
 
-- **PHPUnit en los 5 contenedores (PostgreSQL real `*_test`):** **44 pruebas / 278 assertions aprobadas, 0 fallos** (`events-service` 10/60, `availability-service` 8/43, `bookings-service` 9/68, `payments-service` 10/53, `api-gateway` 7/54).
-- **Concurrencia real (PostgreSQL + Redis + Gateway):** 10 reservas simultáneas por el mismo asiento (`1` `201 Created`, `0` duplicados en SQL), reservas cruzadas `[S1, S2]` vs `[S2, S1]` (`201`/`409`, `0` deadlocks `40P01`), 6 pagos concurrentes con claves distintas (`1` único pago `APPROVED` en `payments_db`) y `lock_timeout = 3s` devolviendo `503 Service Unavailable` + `Retry-After: 2` sin reservas huérfanas.
-- **RabbitMQ y flujo E2E real (`http://localhost:4200`):** login, catálogo con 6 eventos (760 asientos hidratados), reserva temporal, pago aprobado, confirmación automática con QR SVG real, deduplicación por `message_id` y enrutamiento de mensajes malformados a `bookings.payments.dlq`.
+- **PHPUnit multitenant + RLS en los 5 contenedores (PostgreSQL `*_test` con roles `*_app` `NOSUPERUSER NOBYPASSRLS`):** **89 pruebas / 822 assertions aprobadas, 0 fallos, 0 omitidas** (`api-gateway` 24/317, `events-service` 16/133, `availability-service` 15/101, `bookings-service` 19/173, `payments-service` 15/98).
+- **Concurrencia multitenant real (PostgreSQL + Redis + Gateway):** misma `Idempotency-Key` simultánea en `luna-live` y `arena-pro` (`201` en ambos sin colisión), 10 reservas simultáneas por un mismo asiento (`1` `201 Created`, `9` `409 Conflict`, `1` único registro SQL activo), 8 reservas cruzadas `[S1, S2]` vs `[S2, S1]` (`1` `201`, `7` `409`, `0` deadlocks `40P01`) y `lock_timeout = 3s` (`503 Service Unavailable` + `Retry-After: 2`, `0` reservas huérfanas).
+- **Frontend (Vitest + Playwright E2E contra `http://localhost:4200`):** Vitest **18 archivos / 87 pruebas aprobadas** (`0` fallos); ESLint y `next typegen && tsc --noEmit` sin errores; Playwright E2E **3/3 flujos aprobados** (`USER` compra en `luna-live` y cambio a `arena-pro` sin fuga de sesión; `ADMIN` redirigido fuera de compra con vistas `/t/luna-live/admin/ventas` y «Boletos vendidos»; `SUPER_ADMIN` en `/platform` con KPIs globales, drill-down por tenant y ciclo crear/suspender/activar).

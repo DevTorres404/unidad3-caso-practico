@@ -1,12 +1,18 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
 import { afterEach, beforeEach, vi } from "vitest";
-import { saveSession, syncSession } from "@/lib/session";
+import {
+  savePlatformSession,
+  saveSession,
+  syncPlatformSession,
+  syncSession,
+} from "@/lib/session";
+import { setActiveTenantSlug } from "@/lib/tenant";
 import type { AnchorHTMLAttributes } from "react";
 const navigation = vi.hoisted(() => ({
   router: { push: vi.fn(), replace: vi.fn(), refresh: vi.fn() },
-  pathname: "/",
-  params: {} as Record<string, string>,
+  pathname: "/t/luna-live",
+  params: { tenantSlug: "luna-live" } as Record<string, string>,
   search: "",
 }));
 vi.mock("next/navigation", () => ({
@@ -29,17 +35,27 @@ vi.mock("next/link", () => ({
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
-  saveSession(null);
+  setActiveTenantSlug("luna-live");
+  saveSession(null, "luna-live");
+  saveSession(null, "arena-pro");
+  savePlatformSession(null);
   syncSession();
-  navigation.pathname = "/";
-  navigation.params = {};
+  syncPlatformSession();
+  navigation.pathname = "/t/luna-live";
+  navigation.params = { tenantSlug: "luna-live" };
   navigation.search = "";
+  navigation.router.push.mockReset();
+  navigation.router.replace.mockReset();
+  navigation.router.refresh.mockReset();
 });
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.unstubAllGlobals();
-  saveSession(null);
+  saveSession(null, "luna-live");
+  saveSession(null, "arena-pro");
+  savePlatformSession(null);
+  setActiveTenantSlug(null);
 });
 
 export { navigation };

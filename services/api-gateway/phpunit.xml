@@ -21,7 +21,14 @@
         <env name="DB_CONNECTION" value="sqlite" force="true"/>
         <env name="DB_DATABASE" value=":memory:" force="true"/>
         <env name="APP_KEY" value="base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="/>
-        <env name="APP_ENV" value="testing"/>
+        <server name="APP_ENV" value="testing" force="true"/>
+        <env name="APP_ENV" value="testing" force="true"/>
+        <server name="APP_CONFIG_CACHE" value="bootstrap/cache/testing-config-disabled.php" force="true"/>
+        <env name="APP_CONFIG_CACHE" value="bootstrap/cache/testing-config-disabled.php" force="true"/>
+        <server name="APP_ROUTES_CACHE" value="bootstrap/cache/testing-routes-disabled.php" force="true"/>
+        <env name="APP_ROUTES_CACHE" value="bootstrap/cache/testing-routes-disabled.php" force="true"/>
+        <server name="APP_EVENTS_CACHE" value="bootstrap/cache/testing-events-disabled.php" force="true"/>
+        <env name="APP_EVENTS_CACHE" value="bootstrap/cache/testing-events-disabled.php" force="true"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <server name="CACHE_STORE" value="array" force="true"/>

@@ -59,7 +59,7 @@ describe("Admin event editor", () => {
     fireEvent.click(screen.getByRole("button", { name: "Crear borrador" }));
     await waitFor(() =>
       expect(navigation.router.replace).toHaveBeenCalledWith(
-        `/admin/eventos/${event.id}`,
+        `/t/luna-live/admin/eventos/${event.id}`,
       ),
     );
     const call = mockedApi.mock.calls.find(
@@ -74,12 +74,12 @@ describe("Admin event editor", () => {
         ends_at: "2027-01-16T02:00:00.000Z",
       },
     });
-    expect(localStorage.getItem(`butaca.managed:${session.user.id}`)).toContain(
-      event.id,
-    );
+    expect(
+      localStorage.getItem(`butaca.managed:luna-live:${session.user.id}`),
+    ).toContain(event.id);
   });
   it("prevents publishing an event without localities", async () => {
-    navigation.params = { id: event.id };
+    navigation.params = { tenantSlug: "luna-live", id: event.id };
     mockedApi.mockResolvedValue({
       data: { ...event, status: "DRAFT", sections: [] },
     });
@@ -88,7 +88,7 @@ describe("Admin event editor", () => {
     expect(screen.getByRole("option", { name: "Publicado" })).toBeDisabled();
   });
   it("requires confirmation before cancelling a published event", async () => {
-    navigation.params = { id: event.id };
+    navigation.params = { tenantSlug: "luna-live", id: event.id };
     mockedApi.mockResolvedValue({ data: event });
     render(<EventEditor />);
     fireEvent.click(

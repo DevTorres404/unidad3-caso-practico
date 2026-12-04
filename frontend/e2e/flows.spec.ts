@@ -1,200 +1,166 @@
-import { expect, test, type Page } from "@playwright/test";
-import { booking, event, seats, session } from "../src/test/fixtures";
-import type { TicketEvent, Section } from "../src/lib/models";
+import { expect, test } from "@playwright/test";
 
-async function gateway(page: Page) {
-  let user = session.user;
-  let bookingStatus = "PENDING";
-  let created: TicketEvent | undefined;
-  const mutationKeys: string[] = [];
-  const mutations: { path: string; body: Record<string, unknown> }[] = [];
-  await page.route("**/api/v1/**", async (route) => {
-    const request = route.request();
-    const path = new URL(request.url()).pathname.replace("/api/v1", "");
-    const method = request.method();
-    const json = (data: unknown, status = 200) =>
-      route.fulfill({ status, json: data });
-    if (method === "POST" || method === "PUT")
-      mutations.push({ path, body: request.postDataJSON() });
-    if (path === "/auth/login") {
-      const input = request.postDataJSON();
-      user = {
-        ...session.user,
-        email: input.email,
-        role: input.email.startsWith("admin") ? "ADMIN" : "USER",
-      };
-      return json({ token: session.token, user, expires_in: 3600 });
-    }
-    if (path === "/auth/me") return json(user);
-    if (path.startsWith("/users/")) return json({ data: [] });
-    if (path === "/events" && method === "GET")
-      return json({
-        data: [event, ...(created?.status === "PUBLISHED" ? [created] : [])],
-        meta: {
-          current_page: 1,
-          last_page: 1,
-          total: created?.status === "PUBLISHED" ? 2 : 1,
-        },
-      });
-    if (path === "/events" && method === "POST") {
-      created = {
-        ...event,
-        ...request.postDataJSON(),
-        id: "00000000-0000-4000-8000-000000000099",
-        status: "DRAFT",
-        sections: [],
-      };
-      return json({ data: created }, 201);
-    }
-    if (
-      created &&
-      path === `/events/${created.id}/sections` &&
-      method === "POST"
-    ) {
-      const section = {
-        ...request.postDataJSON(),
-        id: "new-section",
-        event_id: created.id,
-        capacity: 6,
-      } as Section;
-      created.sections = [section];
-      return json({ data: section }, 201);
-    }
-    if (created && path === `/events/${created.id}`) {
-      if (method === "PUT") created = { ...created, ...request.postDataJSON() };
-      return json({ data: created });
-    }
-    if (path === `/events/${event.id}`) return json({ data: event });
-    if (path.endsWith("/seats")) return json({ data: seats });
-    if (path.endsWith("/availability/summary"))
-      return json({
-        data: {
-          event_id: event.id,
-          event_cancelled: false,
-          totals: { total: 3, available: 2, reserved: 0, sold: 1 },
-          sections: [],
-        },
-      });
-    if (path === "/bookings" && method === "POST") {
-      mutationKeys.push(request.headers()["idempotency-key"]);
-      return json({ data: { ...booking, status: bookingStatus } }, 201);
-    }
-    if (path === "/payments" && method === "POST") {
-      mutationKeys.push(request.headers()["idempotency-key"]);
-      bookingStatus = "CONFIRMED";
-      return json(
-        { data: { id: "payment", status: "APPROVED", booking_id: booking.id } },
-        201,
-      );
-    }
-    if (path === `/bookings/${booking.id}/tickets`)
-      return json({
-        booking_id: booking.id,
-        tickets: [
-          {
-            id: "ticket",
-            ticket_code: "TKT-2026-AB12CD34",
-            section_name: "VIP",
-            row_label: "A",
-            seat_number: 1,
-            status: "ISSUED",
-            qr_svg_data_uri:
-              "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMjAiIGhlaWdodD0iMzIwIiB2aWV3Qm94PSIwIDAgMzIwIDMyMCI+PHBhdGggZD0iTTAgMGgzMjB2MzIwSDB6IiBmaWxsPSJ3aGl0ZSIvPjwvc3ZnPg==",
-            qr_payload: "signed-payload",
-          },
-        ],
-      });
-    if (path === `/bookings/${booking.id}`)
-      return json({ data: { ...booking, status: bookingStatus } });
-    return json({ status: 404 }, 404);
+test.describe("Multitenant end-to-end flows against live stack", () => {
+  test("USER completes purchase in luna-live and switches to arena-pro without session leakage", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await expect(
+      page.getByRole("heading", { name: "Luna Live Entertainment" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Arena Pro Deportes & Shows" }),
+    ).toBeVisible();
+
+    // Enter luna-live login
+    await page.goto("/t/luna-live/ingresar");
+    await page.getByRole("button", { name: /user1@luna-live\.test/ }).click();
+    await page
+      .getByRole("button", { name: "Iniciar sesión", exact: true })
+      .click();
+    await expect(page).toHaveURL(/\/t\/luna-live\/eventos/);
+
+    // Open first published event and reserve an available seat
+    await page.getByRole("link", { name: "Ver evento y asientos" }).first().click();
+    await expect(page).toHaveURL(/\/t\/luna-live\/eventos\/[0-9a-f-]+/);
+
+    const availableSeat = page
+      .getByRole("button", { name: /asiento \d+: disponible/i })
+      .first();
+    await expect(availableSeat).toBeVisible();
+    await availableSeat.click();
+
+    await page
+      .getByRole("button", { name: /Reservar mis asientos/i })
+      .click();
+    await expect(page).toHaveURL(/\/t\/luna-live\/reservas\/[0-9a-f-]+/);
+
+    // Pay with default SIMULATED_CARD + APPROVE and wait for RabbitMQ worker confirmation
+    await page.getByRole("button", { name: /^Pagar/ }).click();
+    await expect(
+      page.getByRole("heading", { name: "Tu lugar está confirmado." }),
+    ).toBeVisible({ timeout: 25000 });
+
+    await page.getByRole("link", { name: "Ver mis entradas" }).click();
+    await expect(
+      page.getByRole("img", { name: /Código QR de la entrada/ }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Guardar código QR" }),
+    ).toHaveAttribute("download", /^TKT-.*\.svg$/);
+
+    // Switch to arena-pro via TenantSwitcher and confirm zero session/data leakage
+    await page
+      .getByLabel("Cambiar de organización")
+      .selectOption("arena-pro");
+    await expect(page).toHaveURL(/\/t\/arena-pro$/);
+    await expect(
+      page.getByRole("heading", { name: "Continental Football Derby Finals" }),
+    ).toBeVisible();
+
+    // User is NOT authenticated in arena-pro even though logged in on luna-live
+    await expect(
+      page.getByRole("link", { name: "Iniciar sesión" }),
+    ).toBeVisible();
+    const storageCheck = await page.evaluate(() => ({
+      luna: localStorage.getItem("butaca.session.v2.luna-live"),
+      arena: localStorage.getItem("butaca.session.v2.arena-pro"),
+    }));
+    expect(storageCheck.luna).toBeTruthy();
+    expect(storageCheck.arena).toBeNull();
   });
-  return { mutationKeys, mutations };
-}
 
-test("public purchase navigates through authentication, reservation, payment and QR", async ({
-  page,
-}) => {
-  const state = await gateway(page);
-  await page.goto("/ingresar");
-  await page
-    .getByRole("button", { name: "Iniciar sesión", exact: true })
-    .click();
-  await expect(page).toHaveURL(/mis-reservas/);
-  await page.goto("/");
-  await page.getByRole("link", { name: "Ver evento y asientos" }).click();
-  await page.getByRole("button", { name: /asiento 1: disponible/ }).click();
-  await page.getByRole("button", { name: "Reservar mis asientos" }).click();
-  await expect(page).toHaveURL(`/reservas/${booking.id}`);
-  await page.getByRole("button", { name: /^Pagar/ }).click();
-  await expect(
-    page.getByRole("heading", { name: "Tu lugar está confirmado." }),
-  ).toBeVisible();
-  await page.getByRole("link", { name: "Ver mis entradas" }).click();
-  await expect(
-    page.getByRole("img", { name: /Código QR de la entrada/ }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("link", { name: "Guardar código QR" }),
-  ).toHaveAttribute("download", "TKT-2026-AB12CD34.svg");
-  expect(state.mutationKeys).toHaveLength(2);
-  expect(
-    state.mutationKeys.every((key) => /^[0-9a-f-]{36}$/.test(key)),
-  ).toBeTruthy();
-  expect(state.mutationKeys[0]).not.toBe(state.mutationKeys[1]);
-});
+  test("ADMIN in luna-live is redirected away from purchase routes and views sales & sold tickets", async ({
+    page,
+  }) => {
+    await page.goto("/t/luna-live/ingresar");
+    await page.getByRole("button", { name: /admin@luna-live\.test/ }).click();
+    await page
+      .getByRole("button", { name: "Iniciar sesión", exact: true })
+      .click();
+    await expect(page).toHaveURL(/\/t\/luna-live\/admin$/);
 
-test("administrator creates a draft, adds a locality and publishes it", async ({
-  page,
-}) => {
-  const state = await gateway(page);
-  await page.goto("/ingresar");
-  await page
-    .getByRole("button", { name: "Administrador", exact: true })
-    .click();
-  await page
-    .getByRole("button", { name: "Iniciar sesión", exact: true })
-    .click();
-  await page.getByRole("link", { name: "Administración", exact: true }).click();
-  await page.getByRole("link", { name: "Crear evento", exact: true }).click();
-  await page
-    .getByLabel("Nombre del evento", { exact: true })
-    .fill("Evento nuevo");
-  await page
-    .getByLabel("Organizador", { exact: true })
-    .fill(event.organizer_id);
-  await page
-    .getByLabel("Nombre del recinto", { exact: true })
-    .fill("Teatro de Quito");
-  await page.getByLabel("Dirección", { exact: true }).fill("Quito");
-  await page
-    .getByLabel("Fecha y hora de inicio", { exact: true })
-    .fill("2027-01-15T18:00");
-  await page
-    .getByLabel("Fecha y hora de finalización", { exact: true })
-    .fill("2027-01-15T21:00");
-  await page
-    .getByRole("button", { name: "Crear borrador", exact: true })
-    .click();
-  await expect(
-    page.getByRole("heading", { name: "Evento nuevo", exact: true }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Agregar localidad" }).click();
-  await page
-    .getByLabel("Nombre de la localidad", { exact: true })
-    .fill("General");
-  await page.getByLabel("Precio en USD", { exact: true }).fill("20.25");
-  await page.getByLabel("Cantidad de filas", { exact: true }).fill("2");
-  await page.getByLabel("Asientos por fila", { exact: true }).fill("3");
-  await page.getByRole("button", { name: "Guardar localidad" }).click();
-  await expect(page.getByRole("dialog")).not.toBeVisible();
-  await page
-    .getByRole("combobox", { name: "Estado", exact: true })
-    .selectOption("PUBLISHED");
-  await page.getByRole("button", { name: "Guardar cambios" }).click();
-  await expect(
-    page.getByRole("link", { name: "Ver en el sitio público" }),
-  ).toBeVisible();
-  expect(
-    state.mutations.find((item) => item.path.endsWith("/sections"))?.body,
-  ).toMatchObject({ price_cents: 2025, rows_count: 2, seats_per_row: 3 });
+    // Navigating to customer purchase / bookings route redirects ADMIN back to /admin
+    await page.goto("/t/luna-live/reservas");
+    await expect(page).toHaveURL(/\/t\/luna-live\/admin$/);
+
+    // Open Ventas page
+    await page.getByRole("link", { name: "Ventas", exact: true }).click();
+    await expect(page).toHaveURL(/\/t\/luna-live\/admin\/ventas$/);
+    await expect(
+      page.getByRole("heading", { name: "Ventas y reservas" }),
+    ).toBeVisible();
+    await expect(page.getByText(/registros$/)).toBeVisible();
+
+    // Open an event's «Boletos vendidos» tab from the sales table (or events table)
+    const eventLink = page.locator("table.admin-table tbody a").first();
+    await expect(eventLink).toBeVisible();
+    await eventLink.click();
+    await expect(page).toHaveURL(/\/t\/luna-live\/admin\/eventos\/[0-9a-f-]+/);
+
+    await page.getByRole("button", { name: "Boletos vendidos" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Boletos vendidos" }),
+    ).toBeVisible();
+    await expect(page.locator("code", { hasText: /^TKT-/ }).first()).toBeVisible();
+  });
+
+  test("SUPER_ADMIN inspects global KPIs, tenant drill-down, and creates/suspends/activates a tenant", async ({
+    page,
+  }) => {
+    await page.goto("/platform/ingresar");
+    await page
+      .getByRole("button", { name: /superadmin@platform\.local/ })
+      .click();
+    await page
+      .getByRole("button", { name: "Ingresar a la consola", exact: true })
+      .click();
+    await expect(page).toHaveURL(/\/platform$/);
+
+    await expect(
+      page.getByRole("heading", { name: "Consola de plataforma" }),
+    ).toBeVisible();
+    await expect(page.getByText("Organizaciones activas")).toBeVisible();
+    await expect(page.getByText("Luna Live Entertainment")).toBeVisible();
+    await expect(page.getByText("Arena Pro Deportes & Shows")).toBeVisible();
+
+    // Drill-down into Luna Live Entertainment metrics
+    await page
+      .getByRole("link", { name: "Ver métricas de Luna Live Entertainment" })
+      .click();
+    await expect(page).toHaveURL(
+      /\/platform\/tenants\/10000000-0000-4000-8000-000000000001$/,
+    );
+    await expect(
+      page.getByRole("heading", { name: "Luna Live Entertainment" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Pagos e ingresos aprobados" }),
+    ).toBeVisible();
+
+    await page
+      .getByRole("link", { name: "Volver al resumen de plataforma" })
+      .click();
+    await expect(page).toHaveURL(/\/platform$/);
+
+    // Create a temporary test tenant, suspend it, then reactivate it (keeping demo tenants untouched)
+    const slug = `e2e-org-${Date.now().toString().slice(-6)}`;
+    await page.getByRole("button", { name: "Crear organización" }).click();
+    await page.getByLabel("Nombre visible").fill("E2E Stage Org");
+    await page.getByLabel("Identificador (slug)").fill(slug);
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Crear organización" })
+      .click();
+
+    const row = page.locator("tr", { hasText: slug });
+    await expect(row).toBeVisible();
+    await expect(row.getByText("Activo")).toBeVisible();
+
+    await row.getByRole("button", { name: "Suspender" }).click();
+    await expect(row.getByText("Suspendido")).toBeVisible();
+
+    await row.getByRole("button", { name: "Activar" }).click();
+    await expect(row.getByText("Activo")).toBeVisible();
+  });
 });
