@@ -1,4 +1,5 @@
 x-php-service: &php-service
+  image: ticketing-php:local
   build:
     context: .
     dockerfile: docker/php/Dockerfile
@@ -8,6 +9,7 @@ x-php-service: &php-service
 
 services:
   frontend:
+    image: ticketing-frontend:local
     build:
       context: ./frontend
       dockerfile: Dockerfile
@@ -17,6 +19,17 @@ services:
     restart: unless-stopped
     ports:
       - "${FRONTEND_PORT:-4200}:3000"
+    environment:
+      TENANT_BASE_DOMAINS: ${TENANT_BASE_DOMAINS:-localhost,127.0.0.1,ticketing.local}
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
     networks:
       - ticketing-net
 
@@ -171,7 +184,7 @@ services:
       BOOKINGS_SERVICE_URL: http://bookings-service:8000
       PAYMENTS_SERVICE_URL: http://payments-service:8000
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-change-me-internal-service-token-2026}
-      TENANT_BASE_DOMAINS: ${TENANT_BASE_DOMAINS:-localhost,127.0.0.1}
+      TENANT_BASE_DOMAINS: ${TENANT_BASE_DOMAINS:-localhost,127.0.0.1,ticketing.local}
       REDIS_HOST: redis
       REDIS_PORT: 6379
       REDIS_PERSISTENT: "true"
@@ -185,10 +198,11 @@ services:
       payments-service:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/ || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/api/health || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 10
+      start_period: 120s
 
   events-service: &events-app
     <<: *php-service
@@ -223,7 +237,7 @@ services:
       RABBITMQ_VHOST: ${RABBITMQ_VHOST:-/}
       RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-ticketing.events}
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-change-me-internal-service-token-2026}
-      TENANT_BASE_DOMAINS: ${TENANT_BASE_DOMAINS:-localhost,127.0.0.1}
+      TENANT_BASE_DOMAINS: ${TENANT_BASE_DOMAINS:-localhost,127.0.0.1,ticketing.local}
     depends_on:
       events-db:
         condition: service_healthy
@@ -232,10 +246,11 @@ services:
       rabbitmq:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/ || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/api/health || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 10
+      start_period: 120s
 
   availability-service: &availability-app
     <<: *php-service
@@ -270,7 +285,7 @@ services:
       RABBITMQ_VHOST: ${RABBITMQ_VHOST:-/}
       RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-ticketing.events}
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-change-me-internal-service-token-2026}
-      TENANT_BASE_DOMAINS: ${TENANT_BASE_DOMAINS:-localhost,127.0.0.1}
+      TENANT_BASE_DOMAINS: ${TENANT_BASE_DOMAINS:-localhost,127.0.0.1,ticketing.local}
     depends_on:
       availability-db:
         condition: service_healthy
@@ -279,14 +294,16 @@ services:
       rabbitmq:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/ || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/api/health || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 10
+      start_period: 120s
 
   availability-worker:
     <<: *php-service
     container_name: ticketing-availability-worker
+    stop_signal: SIGTERM
     entrypoint: ["/usr/local/bin/entrypoint-worker.sh"]
     command: ["php", "artisan", "rabbitmq:consume-availability"]
     volumes:
@@ -357,7 +374,7 @@ services:
       RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-ticketing.events}
       AVAILABILITY_SERVICE_URL: http://availability-service:8000
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-change-me-internal-service-token-2026}
-      TENANT_BASE_DOMAINS: ${TENANT_BASE_DOMAINS:-localhost,127.0.0.1}
+      TENANT_BASE_DOMAINS: ${TENANT_BASE_DOMAINS:-localhost,127.0.0.1,ticketing.local}
       BOOKING_TTL_SECONDS: ${BOOKING_TTL_SECONDS:-600}
       MAX_SEATS_PER_BOOKING: ${MAX_SEATS_PER_BOOKING:-10}
       TICKET_SIGNING_SECRET: ${TICKET_SIGNING_SECRET:-change-me-ticket-hmac-secret-2026}
@@ -371,14 +388,16 @@ services:
       rabbitmq:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/ || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/api/health || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 10
+      start_period: 120s
 
   bookings-worker:
     <<: *php-service
     container_name: ticketing-bookings-worker
+    stop_signal: SIGTERM
     entrypoint: ["/usr/local/bin/entrypoint-worker.sh"]
     command: ["php", "artisan", "rabbitmq:consume-bookings"]
     volumes:
@@ -388,7 +407,7 @@ services:
       SERVICE_NAME: bookings-worker
       AVAILABILITY_SERVICE_URL: http://availability-service:8000
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-change-me-internal-service-token-2026}
-      TENANT_BASE_DOMAINS: ${TENANT_BASE_DOMAINS:-localhost,127.0.0.1}
+      TENANT_BASE_DOMAINS: ${TENANT_BASE_DOMAINS:-localhost,127.0.0.1,ticketing.local}
       CACHE_STORE: redis
       SESSION_DRIVER: array
       APP_ENV: ${APP_ENV:-local}
@@ -413,6 +432,8 @@ services:
       TICKET_SIGNING_SECRET: ${TICKET_SIGNING_SECRET:-change-me-ticket-hmac-secret-2026}
     depends_on:
       bookings-db:
+        condition: service_healthy
+      availability-service:
         condition: service_healthy
       redis:
         condition: service_healthy
@@ -453,7 +474,7 @@ services:
       RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-ticketing.events}
       BOOKINGS_SERVICE_URL: http://bookings-service:8000
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-change-me-internal-service-token-2026}
-      TENANT_BASE_DOMAINS: ${TENANT_BASE_DOMAINS:-localhost,127.0.0.1}
+      TENANT_BASE_DOMAINS: ${TENANT_BASE_DOMAINS:-localhost,127.0.0.1,ticketing.local}
       PAYMENT_SIMULATION_APPROVAL_RATE: ${PAYMENT_SIMULATION_APPROVAL_RATE:-0.85}
       PAYMENT_SIMULATION_LATENCY_MS: ${PAYMENT_SIMULATION_LATENCY_MS:-0}
     depends_on:
@@ -466,14 +487,16 @@ services:
       rabbitmq:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/ || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/api/health || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 10
+      start_period: 120s
 
   events-scheduler:
     <<: *events-app
     container_name: ticketing-events-scheduler
+    stop_signal: SIGTERM
     ports: []
     entrypoint: ["/usr/local/bin/entrypoint-worker.sh"]
     command: ["php", "artisan", "schedule:work"]
@@ -483,6 +506,7 @@ services:
   payments-scheduler:
     <<: *payments-app
     container_name: ticketing-payments-scheduler
+    stop_signal: SIGTERM
     ports: []
     entrypoint: ["/usr/local/bin/entrypoint-worker.sh"]
     command: ["php", "artisan", "schedule:work"]
@@ -492,6 +516,7 @@ services:
   bookings-scheduler:
     <<: *bookings-app
     container_name: ticketing-bookings-scheduler
+    stop_signal: SIGTERM
     ports: []
     entrypoint: ["/usr/local/bin/entrypoint-worker.sh"]
     command: ["php", "artisan", "schedule:work"]
@@ -501,6 +526,7 @@ services:
   availability-scheduler:
     <<: *availability-app
     container_name: ticketing-availability-scheduler
+    stop_signal: SIGTERM
     ports: []
     entrypoint: ["/usr/local/bin/entrypoint-worker.sh"]
     command: ["php", "artisan", "schedule:work"]

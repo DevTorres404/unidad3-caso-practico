@@ -27,15 +27,16 @@ services:
       BOOKINGS_SERVICE_URL: http://bookings-service:8000
       PAYMENTS_SERVICE_URL: http://payments-service:8000
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-change-me-internal-service-token-2026}
-      TENANT_BASE_DOMAINS: ${TENANT_BASE_DOMAINS:-localhost,127.0.0.1}
+      TENANT_BASE_DOMAINS: ${TENANT_BASE_DOMAINS:-localhost,127.0.0.1,ticketing.local}
       REDIS_HOST: redis
       REDIS_PORT: 6379
       REDIS_PERSISTENT: "true"
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/ || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/api/health || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 10
+      start_period: 120s
     networks:
       - ticketing-net
 
@@ -50,6 +51,17 @@ services:
     restart: unless-stopped
     ports:
       - "${FRONTEND_PORT:-4200}:3000"
+    environment:
+      TENANT_BASE_DOMAINS: ${TENANT_BASE_DOMAINS:-localhost,127.0.0.1,ticketing.local}
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
     networks:
       - ticketing-net
 

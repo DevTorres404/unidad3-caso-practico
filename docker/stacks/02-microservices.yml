@@ -46,11 +46,13 @@ services:
       RABBITMQ_VHOST: ${RABBITMQ_VHOST:-/}
       RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-ticketing.events}
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-change-me-internal-service-token-2026}
+      TENANT_BASE_DOMAINS: ${TENANT_BASE_DOMAINS:-localhost,127.0.0.1,ticketing.local}
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/ || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/api/health || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 10
+      start_period: 120s
 
   availability-service:
     <<: *php-service
@@ -85,11 +87,13 @@ services:
       RABBITMQ_VHOST: ${RABBITMQ_VHOST:-/}
       RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-ticketing.events}
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-change-me-internal-service-token-2026}
+      TENANT_BASE_DOMAINS: ${TENANT_BASE_DOMAINS:-localhost,127.0.0.1,ticketing.local}
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/ || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/api/health || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 10
+      start_period: 120s
 
   bookings-service:
     <<: *php-service
@@ -125,6 +129,7 @@ services:
       RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-ticketing.events}
       AVAILABILITY_SERVICE_URL: http://availability-service:8000
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-change-me-internal-service-token-2026}
+      TENANT_BASE_DOMAINS: ${TENANT_BASE_DOMAINS:-localhost,127.0.0.1,ticketing.local}
       BOOKING_TTL_SECONDS: ${BOOKING_TTL_SECONDS:-600}
       MAX_SEATS_PER_BOOKING: ${MAX_SEATS_PER_BOOKING:-10}
       TICKET_SIGNING_SECRET: ${TICKET_SIGNING_SECRET:-change-me-ticket-hmac-secret-2026}
@@ -132,10 +137,11 @@ services:
       availability-service:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/ || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/api/health || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 10
+      start_period: 120s
 
   payments-service:
     <<: *php-service
@@ -171,16 +177,18 @@ services:
       RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-ticketing.events}
       BOOKINGS_SERVICE_URL: http://bookings-service:8000
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-change-me-internal-service-token-2026}
+      TENANT_BASE_DOMAINS: ${TENANT_BASE_DOMAINS:-localhost,127.0.0.1,ticketing.local}
       PAYMENT_SIMULATION_APPROVAL_RATE: ${PAYMENT_SIMULATION_APPROVAL_RATE:-0.85}
       PAYMENT_SIMULATION_LATENCY_MS: ${PAYMENT_SIMULATION_LATENCY_MS:-0}
     depends_on:
       bookings-service:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/ || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/api/health || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 10
+      start_period: 120s
 
 networks:
   ticketing-net:

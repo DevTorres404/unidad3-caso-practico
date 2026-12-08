@@ -16,6 +16,7 @@ services:
   availability-worker:
     <<: *php-service
     container_name: ticketing-availability-worker
+    stop_signal: SIGTERM
     entrypoint: ["/usr/local/bin/entrypoint-worker.sh"]
     command: ["php", "artisan", "rabbitmq:consume-availability"]
     volumes:
@@ -48,6 +49,7 @@ services:
   bookings-worker:
     <<: *php-service
     container_name: ticketing-bookings-worker
+    stop_signal: SIGTERM
     entrypoint: ["/usr/local/bin/entrypoint-worker.sh"]
     command: ["php", "artisan", "rabbitmq:consume-bookings"]
     volumes:
@@ -83,6 +85,7 @@ services:
   events-scheduler:
     <<: *php-service
     container_name: ticketing-events-scheduler
+    stop_signal: SIGTERM
     entrypoint: ["/usr/local/bin/entrypoint-worker.sh"]
     command: ["php", "artisan", "schedule:work"]
     volumes:
@@ -119,6 +122,7 @@ services:
   availability-scheduler:
     <<: *php-service
     container_name: ticketing-availability-scheduler
+    stop_signal: SIGTERM
     entrypoint: ["/usr/local/bin/entrypoint-worker.sh"]
     command: ["php", "artisan", "schedule:work"]
     volumes:
@@ -155,6 +159,7 @@ services:
   bookings-scheduler:
     <<: *php-service
     container_name: ticketing-bookings-scheduler
+    stop_signal: SIGTERM
     entrypoint: ["/usr/local/bin/entrypoint-worker.sh"]
     command: ["php", "artisan", "schedule:work"]
     volumes:
@@ -195,6 +200,7 @@ services:
   payments-scheduler:
     <<: *php-service
     container_name: ticketing-payments-scheduler
+    stop_signal: SIGTERM
     entrypoint: ["/usr/local/bin/entrypoint-worker.sh"]
     command: ["php", "artisan", "schedule:work"]
     volumes:

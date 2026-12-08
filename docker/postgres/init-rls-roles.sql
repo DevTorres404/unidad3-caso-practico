@@ -15,14 +15,21 @@
 
 SELECT
     regexp_replace(current_database(), '(_db|_test)$', '') AS svc,
+    current_database() AS actual_db,
     current_user AS owner_role
 \gset
 
 SELECT
     :'svc' || '_app' AS app_role,
     :'svc' || '_app_secret' AS app_password,
-    :'svc' || '_db' AS main_db,
-    :'svc' || '_test' AS test_db
+    CASE
+        WHEN :'actual_db' LIKE '%\_test' ESCAPE '\' THEN regexp_replace(:'actual_db', '_test$', '_db')
+        ELSE :'actual_db'
+    END AS main_db,
+    CASE
+        WHEN :'actual_db' LIKE '%\_test' ESCAPE '\' THEN :'actual_db'
+        ELSE :'svc' || '_test'
+    END AS test_db
 \gset
 
 -- 1. Create or harden the non-superuser application role (NOSUPERUSER NOBYPASSRLS)

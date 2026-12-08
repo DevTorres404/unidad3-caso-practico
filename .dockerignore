@@ -1,0 +1,17 @@
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+README.md
+ARTISAN-COMMANDS.md
+openspec
+docs
+mouckup
+odd
+database
+scripts
+frontend
+services
+*.md
+*.log

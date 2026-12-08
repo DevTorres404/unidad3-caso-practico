@@ -39,25 +39,19 @@ Requisitos: Docker con Compose, Node.js 24 para regenerar contratos y, opcionalm
 
 ```powershell
 if (!(Test-Path .env)) { Copy-Item .env.example .env }
-$backendServices = @('events-service', 'availability-service', 'bookings-service', 'payments-service', 'api-gateway')
-foreach ($backendService in $backendServices) {
-    $serviceEnv = Join-Path "services/$backendService" '.env'
-    if (!(Test-Path $serviceEnv)) { Copy-Item "services/$backendService/.env.example" $serviceEnv }
-}
-docker compose build api-gateway events-service availability-service bookings-service payments-service
-docker compose up -d events-db availability-db bookings-db payments-db redis rabbitmq
-foreach ($backendService in $backendServices) {
-    docker compose run --rm --no-deps $backendService composer install --no-interaction
-    docker compose run --rm --no-deps $backendService php artisan key:generate --force
-}
-foreach ($backendService in @('events-service', 'availability-service', 'bookings-service', 'payments-service')) {
-    docker compose run --rm --no-deps $backendService php artisan migrate --database=pgsql_admin --force
-}
-# Sembrado reproducible multitenant (luna-live, arena-pro y superadmin@platform.local)
+
+# Opción A (recomendada en Docker Desktop — 4 stacks visuales agrupados):
+.\scripts\docker-stacks.ps1 up -Build
+
+# Opción B (stack único tradicional — ejecutar '.\scripts\docker-stacks.ps1 down' antes si ya usabas la Opción A):
+# docker compose up -d --build
+
+# Ejecutar migraciones (rol DDL pgsql_admin) y sembrado reproducible multitenant:
 .\scripts\seed-demo.ps1
 node scripts/generate-api-contracts.mjs
-docker compose up -d api-gateway events-service availability-service bookings-service payments-service availability-worker bookings-worker events-scheduler availability-scheduler bookings-scheduler payments-scheduler
 ```
+
+> Nota: `docker-compose.yml` y `docker/stacks/*.yml` comparten los mismos nombres de contenedor (`ticketing-*`) y volúmenes persistentes. Usa solo uno a la vez (ejecuta `down` antes de cambiar entre ambos). Los entrypoints hidratan automáticamente los volúmenes `vendor/`, inicializan `.env` y `APP_KEY` en clones limpios, y aíslan las cachés de Laravel en `/tmp` por contenedor.
 
 El gateway usa Redis para los cinco usuarios simulados y los tokens opacos con vencimiento de una hora. Después de vaciar Redis, repetir el seeder del gateway. Las bases de negocio no almacenan sesiones del gateway. Los cuatro schedulers ejecutan publicación de outbox, expiración de reservas, finalización de eventos y purga de mensajes según su servicio. El scheduler de disponibilidad solo purga mensajes; no expira asientos.
 

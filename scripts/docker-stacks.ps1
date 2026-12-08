@@ -13,7 +13,8 @@
 param(
     [Parameter(Position = 0)]
     [ValidateSet("up", "down", "restart", "status")]
-    [string]$Action = "up"
+    [string]$Action = "up",
+    [switch]$Build
 )
 
 Set-StrictMode -Version Latest
@@ -25,18 +26,20 @@ $EnvFile = Join-Path $RepoRoot ".env"
 
 $NetworkName = "ticketing-net"
 
+$VolumePrefix = if ($env:VOLUME_PREFIX) { $env:VOLUME_PREFIX } else { "unidad3-caso-practico" }
+
 $RequiredVolumes = @(
-    "unidad3-caso-practico_events_db_data",
-    "unidad3-caso-practico_availability_db_data",
-    "unidad3-caso-practico_bookings_db_data",
-    "unidad3-caso-practico_payments_db_data",
-    "unidad3-caso-practico_redis_data",
-    "unidad3-caso-practico_rabbitmq_data",
-    "unidad3-caso-practico_gateway_vendor",
-    "unidad3-caso-practico_events_vendor",
-    "unidad3-caso-practico_availability_vendor",
-    "unidad3-caso-practico_bookings_vendor",
-    "unidad3-caso-practico_payments_vendor"
+    "${VolumePrefix}_events_db_data",
+    "${VolumePrefix}_availability_db_data",
+    "${VolumePrefix}_bookings_db_data",
+    "${VolumePrefix}_payments_db_data",
+    "${VolumePrefix}_redis_data",
+    "${VolumePrefix}_rabbitmq_data",
+    "${VolumePrefix}_gateway_vendor",
+    "${VolumePrefix}_events_vendor",
+    "${VolumePrefix}_availability_vendor",
+    "${VolumePrefix}_bookings_vendor",
+    "${VolumePrefix}_payments_vendor"
 )
 
 $Stacks = @(
@@ -123,12 +126,28 @@ function Invoke-ComposeStack {
     Invoke-Docker -Arguments $args
 }
 
+function Ensure-NoRootComposeConflict {
+    $rootProject = (Split-Path $RepoRoot -Leaf).ToLowerInvariant()
+    $existing = @(& docker ps -a --filter "label=com.docker.compose.project=$rootProject" --format "{{.Names}}" 2>$null)
+    if ($existing.Count -gt 0 -and $existing[0] -ne "") {
+        Write-Host "Stopping root Compose containers ('$rootProject') to avoid container_name conflicts..." -ForegroundColor Yellow
+        $downArgs = @("compose")
+        if (Test-Path $EnvFile) { $downArgs += @("--env-file", $EnvFile) }
+        $downArgs += @("-f", (Join-Path $RepoRoot "docker-compose.yml"), "down")
+        Invoke-Docker -Arguments $downArgs
+    }
+}
+
 function Start-AllStacks {
+    Ensure-NoRootComposeConflict
     Ensure-ExternalResources
 
     foreach ($stack in $Stacks) {
         Write-Host "Starting stack '$($stack.Project)'..." -ForegroundColor Green
         $upArgs = @("up", "-d")
+        if ($Build -and ($stack.Project -in @("02-microservices", "04-entry-frontend"))) {
+            $upArgs += "--build"
+        }
         if ($stack.Wait) {
             $upArgs += "--wait"
         }

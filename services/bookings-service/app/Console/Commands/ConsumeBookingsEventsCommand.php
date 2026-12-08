@@ -6,6 +6,8 @@ use App\Messaging\BookingsMessageHandler;
 use App\Services\BookingService;
 use App\Services\OutboxRelayService;
 use Illuminate\Console\Command;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\Log;
 use PhpAmqpLib\Connection\AMQPStreamConnection;
 use PhpAmqpLib\Exception\AMQPTimeoutException;
 use PhpAmqpLib\Message\AMQPMessage;
@@ -51,6 +53,7 @@ class ConsumeBookingsEventsCommand extends Command
         }
 
         $lastExpireCheck = 0;
+        $schemaWarningLogged = false;
 
         while ($channel->is_consuming()) {
             try {
@@ -59,15 +62,34 @@ class ConsumeBookingsEventsCommand extends Command
                 // Idle tick: dispatch outbox and run periodic booking expiration every 30s
             }
 
-            $outboxRelay->dispatchPending(50);
+            try {
+                $outboxRelay->dispatchPending(50);
 
-            if (time() - $lastExpireCheck >= 30) {
-                $expired = $bookingService->expireOverdueBookingsAcrossTenants(100);
-                if ($expired > 0) {
-                    $this->info("Expired {$expired} overdue bookings.");
-                    $outboxRelay->dispatchPending(100);
+                if (time() - $lastExpireCheck >= 30) {
+                    $expired = $bookingService->expireOverdueBookingsAcrossTenants(100);
+                    if ($expired > 0) {
+                        $this->info("Expired {$expired} overdue bookings.");
+                        $outboxRelay->dispatchPending(100);
+                    }
+                    $lastExpireCheck = time();
                 }
-                $lastExpireCheck = time();
+
+                $schemaWarningLogged = false;
+            } catch (QueryException $exception) {
+                $sqlState = (string) ($exception->errorInfo[0] ?? $exception->getCode());
+                if (in_array($sqlState, ['42883', '42P01'], true)) {
+                    if (! $schemaWarningLogged) {
+                        Log::warning('Database schema or functions not migrated yet; skipping periodic worker tick.', [
+                            'sqlstate' => $sqlState,
+                        ]);
+                        $schemaWarningLogged = true;
+                    }
+                    $lastExpireCheck = time();
+
+                    continue;
+                }
+
+                throw $exception;
             }
         }
 
