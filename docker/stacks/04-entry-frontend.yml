@@ -4,9 +4,13 @@
 # =============================================================================
 
 x-hardened: &hardened
+  init: true
   restart: unless-stopped
   security_opt:
     - no-new-privileges:true
+  env_file:
+    - path: ../../.env
+      required: true
 
 services:
   api-gateway:
@@ -21,7 +25,7 @@ services:
     ports:
       - "${GATEWAY_PORT:-8000}:8000"
     environment:
-      APP_KEY: ${APP_KEY:-base64:dGlja2V0aW5nLWRlZmF1bHQtYXBwLWtleS0yMDI2LTAxLTAx}
+      APP_KEY: ${APP_KEY:?Set APP_KEY in .env (copy .env.example to .env)}
       CACHE_STORE: redis
       SESSION_DRIVER: array
       APP_ENV: ${APP_ENV:-local}
@@ -31,11 +35,11 @@ services:
       AVAILABILITY_SERVICE_URL: http://availability-service:8000
       BOOKINGS_SERVICE_URL: http://bookings-service:8000
       PAYMENTS_SERVICE_URL: http://payments-service:8000
-      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-change-me-internal-service-token-2026}
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?Set INTERNAL_SERVICE_TOKEN in .env (copy .env.example to .env)}
       TENANT_BASE_DOMAINS: ${TENANT_BASE_DOMAINS:-localhost,127.0.0.1,ticketing.local}
       REDIS_HOST: redis
       REDIS_PORT: 6379
-      REDIS_PASSWORD: ${REDIS_PASSWORD:-ticketing_redis_secret}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env (copy .env.example to .env)}
       REDIS_PERSISTENT: "true"
       AUTO_MIGRATE: "false"
       AUTO_SEED: ${AUTO_SEED:-true}

@@ -13,6 +13,11 @@
 
 \set ON_ERROR_STOP on
 
+\set env_app_user ''
+\set env_app_password ''
+\getenv env_app_user POSTGRES_APP_USER
+\getenv env_app_password POSTGRES_APP_PASSWORD
+
 SELECT
     regexp_replace(current_database(), '(_db|_test)$', '') AS svc,
     current_database() AS actual_db,
@@ -20,8 +25,8 @@ SELECT
 \gset
 
 SELECT
-    :'svc' || '_app' AS app_role,
-    :'svc' || '_app_secret' AS app_password,
+    COALESCE(NULLIF(:'env_app_user', ''), :'svc' || '_app') AS app_role,
+    :'env_app_password' AS app_password,
     CASE
         WHEN :'actual_db' LIKE '%\_test' ESCAPE '\' THEN regexp_replace(:'actual_db', '_test$', '_db')
         ELSE :'actual_db'
@@ -37,6 +42,9 @@ SELECT format(
     $sql$
     DO $role_block$
     BEGIN
+        IF %L = '' THEN
+            RAISE EXCEPTION 'POSTGRES_APP_PASSWORD environment variable is required to initialize RLS role %%', %L;
+        END IF;
         IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = %L) THEN
             CREATE ROLE %I LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
         ELSE
@@ -45,6 +53,8 @@ SELECT format(
     END
     $role_block$;
     $sql$,
+    :'app_password',
+    :'app_role',
     :'app_role',
     :'app_role',
     :'app_password',

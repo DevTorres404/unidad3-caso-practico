@@ -145,7 +145,14 @@ function Ensure-NoRootComposeConflict {
     }
 }
 
+function Assert-EnvFile {
+    if (-not (Test-Path $EnvFile)) {
+        throw "Required environment file not found at '$EnvFile'. Copy '.env.example' to '.env' first (e.g. Copy-Item .env.example .env)."
+    }
+}
+
 function Start-AllStacks {
+    Assert-EnvFile
     Ensure-NoRootComposeConflict
     Ensure-ExternalResources
 

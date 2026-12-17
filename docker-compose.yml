@@ -1,7 +1,11 @@
 x-hardened: &hardened
+  init: true
   restart: unless-stopped
   security_opt:
     - no-new-privileges:true
+  env_file:
+    - path: .env
+      required: true
 
 x-http-healthcheck: &http-healthcheck
   test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/api/health || exit 1"]
@@ -25,7 +29,7 @@ x-scheduler-healthcheck: &scheduler-healthcheck
   start_period: 15s
 
 x-events-env: &events-env
-  APP_KEY: ${APP_KEY:-base64:dGlja2V0aW5nLWRlZmF1bHQtYXBwLWtleS0yMDI2LTAxLTAx}
+  APP_KEY: ${APP_KEY:?Set APP_KEY in .env (copy .env.example to .env)}
   CACHE_STORE: redis
   SESSION_DRIVER: array
   APP_ENV: ${APP_ENV:-local}
@@ -35,26 +39,26 @@ x-events-env: &events-env
   DB_PORT: 5432
   DB_DATABASE: ${EVENTS_DB_DATABASE:-events_db}
   DB_USERNAME: ${EVENTS_DB_USERNAME:-events_user}
-  DB_PASSWORD: ${EVENTS_DB_PASSWORD:-events_secret}
+  DB_PASSWORD: ${EVENTS_DB_PASSWORD:?Set EVENTS_DB_PASSWORD in .env (copy .env.example to .env)}
   DB_APP_USERNAME: ${EVENTS_DB_APP_USERNAME:-events_app}
-  DB_APP_PASSWORD: ${EVENTS_DB_APP_PASSWORD:-events_app_secret}
+  DB_APP_PASSWORD: ${EVENTS_DB_APP_PASSWORD:?Set EVENTS_DB_APP_PASSWORD in .env (copy .env.example to .env)}
   DB_ADMIN_USERNAME: ${EVENTS_DB_USERNAME:-events_user}
-  DB_ADMIN_PASSWORD: ${EVENTS_DB_PASSWORD:-events_secret}
+  DB_ADMIN_PASSWORD: ${EVENTS_DB_PASSWORD:?Set EVENTS_DB_PASSWORD in .env (copy .env.example to .env)}
   REDIS_HOST: redis
   REDIS_PORT: 6379
-  REDIS_PASSWORD: ${REDIS_PASSWORD:-ticketing_redis_secret}
+  REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env (copy .env.example to .env)}
   REDIS_PERSISTENT: "true"
   RABBITMQ_HOST: rabbitmq
   RABBITMQ_PORT: 5672
   RABBITMQ_USER: ${RABBITMQ_USER:-ticketing}
-  RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-ticketing_secret}
+  RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env (copy .env.example to .env)}
   RABBITMQ_VHOST: ${RABBITMQ_VHOST:-/}
   RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-ticketing.events}
-  INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-change-me-internal-service-token-2026}
+  INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?Set INTERNAL_SERVICE_TOKEN in .env (copy .env.example to .env)}
   TENANT_BASE_DOMAINS: ${TENANT_BASE_DOMAINS:-localhost,127.0.0.1,ticketing.local}
 
 x-availability-env: &availability-env
-  APP_KEY: ${APP_KEY:-base64:dGlja2V0aW5nLWRlZmF1bHQtYXBwLWtleS0yMDI2LTAxLTAx}
+  APP_KEY: ${APP_KEY:?Set APP_KEY in .env (copy .env.example to .env)}
   CACHE_STORE: redis
   SESSION_DRIVER: array
   APP_ENV: ${APP_ENV:-local}
@@ -64,26 +68,26 @@ x-availability-env: &availability-env
   DB_PORT: 5432
   DB_DATABASE: ${AVAILABILITY_DB_DATABASE:-availability_db}
   DB_USERNAME: ${AVAILABILITY_DB_USERNAME:-availability_user}
-  DB_PASSWORD: ${AVAILABILITY_DB_PASSWORD:-availability_secret}
+  DB_PASSWORD: ${AVAILABILITY_DB_PASSWORD:?Set AVAILABILITY_DB_PASSWORD in .env (copy .env.example to .env)}
   DB_APP_USERNAME: ${AVAILABILITY_DB_APP_USERNAME:-availability_app}
-  DB_APP_PASSWORD: ${AVAILABILITY_DB_APP_PASSWORD:-availability_app_secret}
+  DB_APP_PASSWORD: ${AVAILABILITY_DB_APP_PASSWORD:?Set AVAILABILITY_DB_APP_PASSWORD in .env (copy .env.example to .env)}
   DB_ADMIN_USERNAME: ${AVAILABILITY_DB_USERNAME:-availability_user}
-  DB_ADMIN_PASSWORD: ${AVAILABILITY_DB_PASSWORD:-availability_secret}
+  DB_ADMIN_PASSWORD: ${AVAILABILITY_DB_PASSWORD:?Set AVAILABILITY_DB_PASSWORD in .env (copy .env.example to .env)}
   REDIS_HOST: redis
   REDIS_PORT: 6379
-  REDIS_PASSWORD: ${REDIS_PASSWORD:-ticketing_redis_secret}
+  REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env (copy .env.example to .env)}
   REDIS_PERSISTENT: "true"
   RABBITMQ_HOST: rabbitmq
   RABBITMQ_PORT: 5672
   RABBITMQ_USER: ${RABBITMQ_USER:-ticketing}
-  RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-ticketing_secret}
+  RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env (copy .env.example to .env)}
   RABBITMQ_VHOST: ${RABBITMQ_VHOST:-/}
   RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-ticketing.events}
-  INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-change-me-internal-service-token-2026}
+  INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?Set INTERNAL_SERVICE_TOKEN in .env (copy .env.example to .env)}
   TENANT_BASE_DOMAINS: ${TENANT_BASE_DOMAINS:-localhost,127.0.0.1,ticketing.local}
 
 x-bookings-env: &bookings-env
-  APP_KEY: ${APP_KEY:-base64:dGlja2V0aW5nLWRlZmF1bHQtYXBwLWtleS0yMDI2LTAxLTAx}
+  APP_KEY: ${APP_KEY:?Set APP_KEY in .env (copy .env.example to .env)}
   CACHE_STORE: redis
   SESSION_DRIVER: array
   APP_ENV: ${APP_ENV:-local}
@@ -93,30 +97,30 @@ x-bookings-env: &bookings-env
   DB_PORT: 5432
   DB_DATABASE: ${BOOKINGS_DB_DATABASE:-bookings_db}
   DB_USERNAME: ${BOOKINGS_DB_USERNAME:-bookings_user}
-  DB_PASSWORD: ${BOOKINGS_DB_PASSWORD:-bookings_secret}
+  DB_PASSWORD: ${BOOKINGS_DB_PASSWORD:?Set BOOKINGS_DB_PASSWORD in .env (copy .env.example to .env)}
   DB_APP_USERNAME: ${BOOKINGS_DB_APP_USERNAME:-bookings_app}
-  DB_APP_PASSWORD: ${BOOKINGS_DB_APP_PASSWORD:-bookings_app_secret}
+  DB_APP_PASSWORD: ${BOOKINGS_DB_APP_PASSWORD:?Set BOOKINGS_DB_APP_PASSWORD in .env (copy .env.example to .env)}
   DB_ADMIN_USERNAME: ${BOOKINGS_DB_USERNAME:-bookings_user}
-  DB_ADMIN_PASSWORD: ${BOOKINGS_DB_PASSWORD:-bookings_secret}
+  DB_ADMIN_PASSWORD: ${BOOKINGS_DB_PASSWORD:?Set BOOKINGS_DB_PASSWORD in .env (copy .env.example to .env)}
   REDIS_HOST: redis
   REDIS_PORT: 6379
-  REDIS_PASSWORD: ${REDIS_PASSWORD:-ticketing_redis_secret}
+  REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env (copy .env.example to .env)}
   REDIS_PERSISTENT: "true"
   RABBITMQ_HOST: rabbitmq
   RABBITMQ_PORT: 5672
   RABBITMQ_USER: ${RABBITMQ_USER:-ticketing}
-  RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-ticketing_secret}
+  RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env (copy .env.example to .env)}
   RABBITMQ_VHOST: ${RABBITMQ_VHOST:-/}
   RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-ticketing.events}
   AVAILABILITY_SERVICE_URL: http://availability-service:8000
-  INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-change-me-internal-service-token-2026}
+  INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?Set INTERNAL_SERVICE_TOKEN in .env (copy .env.example to .env)}
   TENANT_BASE_DOMAINS: ${TENANT_BASE_DOMAINS:-localhost,127.0.0.1,ticketing.local}
   BOOKING_TTL_SECONDS: ${BOOKING_TTL_SECONDS:-600}
   MAX_SEATS_PER_BOOKING: ${MAX_SEATS_PER_BOOKING:-10}
-  TICKET_SIGNING_SECRET: ${TICKET_SIGNING_SECRET:-change-me-ticket-hmac-secret-2026}
+  TICKET_SIGNING_SECRET: ${TICKET_SIGNING_SECRET:?Set TICKET_SIGNING_SECRET in .env (copy .env.example to .env)}
 
 x-payments-env: &payments-env
-  APP_KEY: ${APP_KEY:-base64:dGlja2V0aW5nLWRlZmF1bHQtYXBwLWtleS0yMDI2LTAxLTAx}
+  APP_KEY: ${APP_KEY:?Set APP_KEY in .env (copy .env.example to .env)}
   CACHE_STORE: redis
   SESSION_DRIVER: array
   APP_ENV: ${APP_ENV:-local}
@@ -126,23 +130,23 @@ x-payments-env: &payments-env
   DB_PORT: 5432
   DB_DATABASE: ${PAYMENTS_DB_DATABASE:-payments_db}
   DB_USERNAME: ${PAYMENTS_DB_USERNAME:-payments_user}
-  DB_PASSWORD: ${PAYMENTS_DB_PASSWORD:-payments_secret}
+  DB_PASSWORD: ${PAYMENTS_DB_PASSWORD:?Set PAYMENTS_DB_PASSWORD in .env (copy .env.example to .env)}
   DB_APP_USERNAME: ${PAYMENTS_DB_APP_USERNAME:-payments_app}
-  DB_APP_PASSWORD: ${PAYMENTS_DB_APP_PASSWORD:-payments_app_secret}
+  DB_APP_PASSWORD: ${PAYMENTS_DB_APP_PASSWORD:?Set PAYMENTS_DB_APP_PASSWORD in .env (copy .env.example to .env)}
   DB_ADMIN_USERNAME: ${PAYMENTS_DB_USERNAME:-payments_user}
-  DB_ADMIN_PASSWORD: ${PAYMENTS_DB_PASSWORD:-payments_secret}
+  DB_ADMIN_PASSWORD: ${PAYMENTS_DB_PASSWORD:?Set PAYMENTS_DB_PASSWORD in .env (copy .env.example to .env)}
   REDIS_HOST: redis
   REDIS_PORT: 6379
-  REDIS_PASSWORD: ${REDIS_PASSWORD:-ticketing_redis_secret}
+  REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env (copy .env.example to .env)}
   REDIS_PERSISTENT: "true"
   RABBITMQ_HOST: rabbitmq
   RABBITMQ_PORT: 5672
   RABBITMQ_USER: ${RABBITMQ_USER:-ticketing}
-  RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-ticketing_secret}
+  RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env (copy .env.example to .env)}
   RABBITMQ_VHOST: ${RABBITMQ_VHOST:-/}
   RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-ticketing.events}
   BOOKINGS_SERVICE_URL: http://bookings-service:8000
-  INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-change-me-internal-service-token-2026}
+  INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?Set INTERNAL_SERVICE_TOKEN in .env (copy .env.example to .env)}
   TENANT_BASE_DOMAINS: ${TENANT_BASE_DOMAINS:-localhost,127.0.0.1,ticketing.local}
   PAYMENT_SIMULATION_APPROVAL_RATE: ${PAYMENT_SIMULATION_APPROVAL_RATE:-0.85}
   PAYMENT_SIMULATION_LATENCY_MS: ${PAYMENT_SIMULATION_LATENCY_MS:-0}
@@ -188,7 +192,7 @@ services:
     ports:
       - "${GATEWAY_PORT:-8000}:8000"
     environment:
-      APP_KEY: ${APP_KEY:-base64:dGlja2V0aW5nLWRlZmF1bHQtYXBwLWtleS0yMDI2LTAxLTAx}
+      APP_KEY: ${APP_KEY:?Set APP_KEY in .env (copy .env.example to .env)}
       CACHE_STORE: redis
       SESSION_DRIVER: array
       APP_ENV: ${APP_ENV:-local}
@@ -198,11 +202,11 @@ services:
       AVAILABILITY_SERVICE_URL: http://availability-service:8000
       BOOKINGS_SERVICE_URL: http://bookings-service:8000
       PAYMENTS_SERVICE_URL: http://payments-service:8000
-      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-change-me-internal-service-token-2026}
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?Set INTERNAL_SERVICE_TOKEN in .env (copy .env.example to .env)}
       TENANT_BASE_DOMAINS: ${TENANT_BASE_DOMAINS:-localhost,127.0.0.1,ticketing.local}
       REDIS_HOST: redis
       REDIS_PORT: 6379
-      REDIS_PASSWORD: ${REDIS_PASSWORD:-ticketing_redis_secret}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env (copy .env.example to .env)}
       REDIS_PERSISTENT: "true"
       AUTO_MIGRATE: "false"
       AUTO_SEED: ${AUTO_SEED:-true}
@@ -233,7 +237,9 @@ services:
     environment:
       POSTGRES_DB: ${EVENTS_DB_DATABASE:-events_db}
       POSTGRES_USER: ${EVENTS_DB_USERNAME:-events_user}
-      POSTGRES_PASSWORD: ${EVENTS_DB_PASSWORD:-events_secret}
+      POSTGRES_PASSWORD: ${EVENTS_DB_PASSWORD:?Set EVENTS_DB_PASSWORD in .env (copy .env.example to .env)}
+      POSTGRES_APP_USER: ${EVENTS_DB_APP_USERNAME:-events_app}
+      POSTGRES_APP_PASSWORD: ${EVENTS_DB_APP_PASSWORD:?Set EVENTS_DB_APP_PASSWORD in .env (copy .env.example to .env)}
     expose:
       - "5432"
     volumes:
@@ -254,7 +260,9 @@ services:
     environment:
       POSTGRES_DB: ${AVAILABILITY_DB_DATABASE:-availability_db}
       POSTGRES_USER: ${AVAILABILITY_DB_USERNAME:-availability_user}
-      POSTGRES_PASSWORD: ${AVAILABILITY_DB_PASSWORD:-availability_secret}
+      POSTGRES_PASSWORD: ${AVAILABILITY_DB_PASSWORD:?Set AVAILABILITY_DB_PASSWORD in .env (copy .env.example to .env)}
+      POSTGRES_APP_USER: ${AVAILABILITY_DB_APP_USERNAME:-availability_app}
+      POSTGRES_APP_PASSWORD: ${AVAILABILITY_DB_APP_PASSWORD:?Set AVAILABILITY_DB_APP_PASSWORD in .env (copy .env.example to .env)}
     expose:
       - "5432"
     volumes:
@@ -275,7 +283,9 @@ services:
     environment:
       POSTGRES_DB: ${BOOKINGS_DB_DATABASE:-bookings_db}
       POSTGRES_USER: ${BOOKINGS_DB_USERNAME:-bookings_user}
-      POSTGRES_PASSWORD: ${BOOKINGS_DB_PASSWORD:-bookings_secret}
+      POSTGRES_PASSWORD: ${BOOKINGS_DB_PASSWORD:?Set BOOKINGS_DB_PASSWORD in .env (copy .env.example to .env)}
+      POSTGRES_APP_USER: ${BOOKINGS_DB_APP_USERNAME:-bookings_app}
+      POSTGRES_APP_PASSWORD: ${BOOKINGS_DB_APP_PASSWORD:?Set BOOKINGS_DB_APP_PASSWORD in .env (copy .env.example to .env)}
     expose:
       - "5432"
     volumes:
@@ -296,7 +306,9 @@ services:
     environment:
       POSTGRES_DB: ${PAYMENTS_DB_DATABASE:-payments_db}
       POSTGRES_USER: ${PAYMENTS_DB_USERNAME:-payments_user}
-      POSTGRES_PASSWORD: ${PAYMENTS_DB_PASSWORD:-payments_secret}
+      POSTGRES_PASSWORD: ${PAYMENTS_DB_PASSWORD:?Set PAYMENTS_DB_PASSWORD in .env (copy .env.example to .env)}
+      POSTGRES_APP_USER: ${PAYMENTS_DB_APP_USERNAME:-payments_app}
+      POSTGRES_APP_PASSWORD: ${PAYMENTS_DB_APP_PASSWORD:?Set PAYMENTS_DB_APP_PASSWORD in .env (copy .env.example to .env)}
     expose:
       - "5432"
     volumes:
@@ -314,13 +326,13 @@ services:
     <<: *hardened
     image: redis:7-alpine
     container_name: ticketing-redis
-    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:-ticketing_redis_secret}"]
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env (copy .env.example to .env)}"]
     expose:
       - "6379"
     volumes:
       - redis_data:/data
     healthcheck:
-      test: ["CMD-SHELL", "REDISCLI_AUTH=\"${REDIS_PASSWORD:-ticketing_redis_secret}\" redis-cli ping | grep -q PONG"]
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -333,7 +345,7 @@ services:
     container_name: ticketing-rabbitmq
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-ticketing}
-      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-ticketing_secret}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env (copy .env.example to .env)}
       RABBITMQ_DEFAULT_VHOST: ${RABBITMQ_VHOST:-/}
     expose:
       - "5672"

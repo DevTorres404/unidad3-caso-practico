@@ -33,20 +33,31 @@ El aislamiento lógico entre organizaciones (*tenants*) y la experiencia unifica
      - **Plataforma:** `platform_*_metrics` para agregados globales de `SUPER_ADMIN`.
      - **Marketplace:** `marketplace_published_events(uuid[], text, text)`, `marketplace_event_sections(uuid)`, `marketplace_event_tenant(uuid)` en `events-service`; `marketplace_user_bookings(uuid)`, `marketplace_booking_owner_tenant(uuid)`, `marketplace_ticket_owner_tenant(text)` en `bookings-service`; `marketplace_payment_owner_tenant(uuid)` en `payments-service`.
 
-## Preparación y levantamiento con Docker
+## Preparación y despliegue limpio con Docker (Fase 5.1)
 
-Requisitos en cualquier máquina limpia: **solo Docker con Docker Compose** (no requiere PHP, Composer ni Node.js en el host; las imágenes son multi-stage inmutables y sin `root`).
+Requisitos en cualquier máquina limpia: **únicamente Docker con Docker Compose** (no requiere PHP, Composer ni Node.js instalados en el host; todas las imágenes son multi-stage inmutables y se ejecutan sin privilegios `root`).
 
-### 1. Levantar toda la plataforma lista para usar (1 comando)
+### 1. Clonar, configurar `.env` y levantar toda la plataforma
 
 ```bash
-# Construir, levantar los 18 contenedores y ejecutar automáticamente migraciones + datos demo
+# 1. Clonar el repositorio en un directorio limpio
+git clone https://github.com/DevTorres404/unidad3-caso-practico.git
+cd unidad3-caso-practico
+
+# 2. Crear el archivo .env a partir de la plantilla documentada (sin secretos reales en Git)
+# En Linux / macOS / Git Bash:
+cp .env.example .env
+# En Windows (PowerShell):
+# Copy-Item .env.example .env
+
+# 3. Construir imágenes multi-stage, levantar los 18 contenedores en orden estricto
+#    (depends_on: condition: service_healthy) y ejecutar migraciones + datos demo
 docker compose up -d --build
 ```
 
-Opcionalmente, si se desean personalizar variables antes de levantar, se puede copiar `.env.example` a `.env` (`cp .env.example .env`); `docker-compose.yml` incluye valores por defecto funcionales para levantar sin configuración previa.
+> **Gestión estricta de secretos (`env_file` obligatorio):** `docker-compose.yml` no contiene contraseñas, llaves criptográficas (`APP_KEY`) ni tokens internos codificados por defecto. Todos los servicios cargan sus variables mediante `env_file` (`path: .env`, `required: true`) y validan la presencia de credenciales con `${VAR:?...}`. En entornos productivos se deben rotar todos los valores de ejemplo tras copiar `.env.example`.
 
-En PowerShell (Windows), también existe la opción de agrupar los servicios en 4 stacks visuales en Docker Desktop:
+En PowerShell (Windows), también existe la opción de agrupar los servicios en 4 stacks visuales en Docker Desktop (requiere igualmente `.env`):
 
 ```powershell
 if (!(Test-Path .env)) { Copy-Item .env.example .env }
@@ -75,17 +86,80 @@ Si en algún momento se vacía Redis o se requiere volver a ejecutar migraciones
 
 > Nota: `docker-compose.yml` y `docker/stacks/*.yml` comparten los mismos nombres de contenedor (`ticketing-*`) y volúmenes persistentes. Usar solo uno a la vez (ejecutar `down` antes de cambiar entre ambos).
 
-### Arquitectura de contenedores endurecida y puertos expuestos
+## Diagrama de Arquitectura de Redes, Puertos, Usuarios y Volúmenes
 
-- **Builds multi-stage sin `root`:** los 5 servicios Laravel, workers y schedulers se construyen en 3 etapas (`extensions` → `vendor` con `composer install --no-dev --optimize-autoloader` → `runtime` sin `composer`, `git` ni paquetes `-dev`) ejecutando como `www-data` (UID `82`). El frontend Next.js standalone corre como `node` (UID `1000`). Todos los contenedores aplican `no-new-privileges:true`.
-- **Segmentación de redes y puertos cerrados:**
-  - `edge-net`: `frontend` y `api-gateway` (únicos servicios con puertos publicados en el host).
-  - `backend-net` (`internal: true`): `api-gateway`, microservicios de dominio, workers y schedulers.
-  - `data-net` (`internal: true`): 4 instancias PostgreSQL, Redis (con autenticación `--requirepass`) y RabbitMQ.
-  - **PostgreSQL, Redis, RabbitMQ y los microservicios internos no exponen puertos al host**; solo son accesibles dentro de las redes internas de Docker.
-- **Healthchecks y reinicio automático:** los 18 contenedores tienen `restart: unless-stopped` y `healthcheck` activo (HTTP `/api/health` en APIs, `pg_isready`, `redis-cli ping` autenticado, `rabbitmq-diagnostics`, `pgrep` en workers/schedulers y `fetch` en frontend).
+```mermaid
+flowchart TB
+    subgraph HOST["Máquina Anfitriona (Host)"]
+        Browser["Cliente Web / Revisor"]
+        BlockedPorts["localhost:5432 y localhost:6379 CERRADOS (sin mapeo ports:)"]
+    end
 
-El gateway usa Redis para los usuarios simulados y los tokens opacos con vencimiento de una hora. Después de vaciar Redis, repetir el seeder del gateway. Las bases de negocio no almacenan sesiones del gateway. Los cuatro schedulers ejecutan publicación de outbox, expiración de reservas, finalización de eventos y purga de mensajes según su servicio. El scheduler de disponibilidad solo purga mensajes; no expira asientos.
+    subgraph EDGE["Red edge-net (driver: bridge)"]
+        FE["frontend (Next.js standalone) | USER node (UID 1000) | ports: 4200:3000"]
+        GW["api-gateway (Laravel 12) | USER appuser (UID 10001) | ports: 8000:8000"]
+    end
+
+    subgraph BACKEND["Red backend-net (driver: bridge, internal: true)"]
+        ES["events-service | USER appuser (10001) | expose: 8000"]
+        AS["availability-service | USER appuser (10001) | expose: 8000"]
+        BS["bookings-service | USER appuser (10001) | expose: 8000"]
+        PS["payments-service | USER appuser (10001) | expose: 8000"]
+        AW["availability-worker | USER appuser (10001) | RabbitMQ consumer"]
+        BW["bookings-worker | USER appuser (10001) | RabbitMQ consumer"]
+        SCH["4x *-scheduler (events, availability, bookings, payments) | USER appuser (10001)"]
+    end
+
+    subgraph DATA["Red data-net (driver: bridge, internal: true)"]
+        EDB["events-db (PostgreSQL 16 + RLS) | expose: 5432 | vol: events_db_data"]
+        ADB["availability-db (PostgreSQL 16 + RLS) | expose: 5432 | vol: availability_db_data"]
+        BDB["bookings-db (PostgreSQL 16 + RLS) | expose: 5432 | vol: bookings_db_data"]
+        PDB["payments-db (PostgreSQL 16 + RLS) | expose: 5432 | vol: payments_db_data"]
+        REDIS["redis (Redis 7 AOF + --requirepass) | expose: 6379 | vol: redis_data"]
+        RMQ["rabbitmq (RabbitMQ 3.13 + DLX) | expose: 5672 | vol: rabbitmq_data"]
+    end
+
+    Browser -->|"HTTP :4200"| FE
+    Browser -->|"HTTP :8000/api/v1"| GW
+    Browser -.->|"Rechazado (Connection refused)"| BlockedPorts
+    FE -->|"Proxy interno http://api-gateway:8000"| GW
+
+    GW -->|"DNS interno :8000"| ES
+    GW -->|"DNS interno :8000"| AS
+    GW -->|"DNS interno :8000"| BS
+    GW -->|"DNS interno :8000"| PS
+    GW -->|"Sesiones/Tokens :6379"| REDIS
+
+    BS -->|"Reserva síncrona :8000"| AS
+    PS -->|"Validación interna :8000"| BS
+    BW -->|"Confirmación/Liberación :8000"| AS
+
+    ES -->|"pgsql :5432"| EDB
+    AS -->|"pgsql :5432"| ADB
+    BS -->|"pgsql :5432"| BDB
+    PS -->|"pgsql :5432"| PDB
+    AW -->|"pgsql :5432"| ADB
+    BW -->|"pgsql :5432"| BDB
+    SCH -->|"pgsql / outbox"| DATA
+
+    ES & AS & BS & PS & AW & BW -->|"Caché/Locks :6379"| REDIS
+    ES & AS & BS & PS & AW & BW -->|"Eventos AMQP :5672"| RMQ
+```
+
+### Arquitectura de contenedores endurecida y resumen Antes vs. Después
+
+El detalle completo del diagnóstico inicial, mediciones de tamaño de imagen, pruebas de permisos y plantilla para el Informe Técnico PDF (Sección 4.2 de la Guía) se encuentra en **[docs/auditoria-endurecimiento-docker.md](docs/auditoria-endurecimiento-docker.md)**.
+
+| Dimensión | Antes (Configuración Vulnerable / Desarrollo) | Después (Arquitectura Endurecida en Producción) |
+| --- | --- | --- |
+| **Secretos y configuración** | Credenciales por defecto codificadas en `docker-compose.yml` y script SQL de inicialización. | `env_file` obligatorio (`path: .env`, `required: true`), validación `${VAR:?}` sin secretos fallback y `.env.example` documentado. |
+| **Construcción de imagen** | Imagen monolítica con `$PHPIZE_DEPS`, `gcc`, cabeceras `-dev` y `composer` en runtime. | Multi-stage de 3 etapas (`extensions` → `vendor --no-dev --optimize-autoloader` → `runtime` Alpine minimalista) + `.dockerignore`. |
+| **Usuario y permisos FS** | Ejecución como `root` o árbol completo `/var/www/html` escribible por el proceso web. | Usuario dedicado `appuser:appgroup` (`UID/GID 10001`), código y `vendor/` en solo lectura (`root:root`, `go-w`) y escritura restringida a `storage/` y `bootstrap/cache/`. |
+| **Exposición de puertos** | Puertos de bases de datos (`5432`), Redis (`6379`), RabbitMQ (`5672`/`15672`) o microservicios expuestos al host. | Cero `ports:` en datos y microservicios internos (`expose:` únicamente); solo `api-gateway` (`:8000`) y `frontend` (`:4200`) publican puertos al host. |
+| **Aislamiento de red y datos** | Red plana compartida o bind mounts del código fuente desde el host. | 3 redes `bridge` segmentadas (`edge-net`, `backend-net` `internal: true`, `data-net` `internal: true`), sin bind mounts de código y 6 volúmenes nombrados (`*_db_data`, `redis_data`, `rabbitmq_data`). |
+| **Disponibilidad y orden** | Arranque sin sondas de salud o condiciones débiles de inicio; caída sin recuperación. | `healthcheck` en los 18 contenedores, `depends_on` con `condition: service_healthy`, `restart: unless-stopped` y `no-new-privileges:true`. |
+
+El gateway usa Redis (con persistencia AOF `--appendonly yes` y contraseña `--requirepass`) para los usuarios y tokens Bearer opacos. Los cuatro schedulers ejecutan publicación de outbox, expiración de reservas, finalización de eventos y purga de mensajes según su servicio.
 
 | Recurso | Dirección |
 | --- | --- |
@@ -96,6 +170,166 @@ El gateway usa Redis para los usuarios simulados y los tokens opacos con vencimi
 | OpenAPI agregado | http://localhost:8000/docs |
 
 El frontend usa `/api/v1` y Next.js lo reenvía internamente a `http://api-gateway:8000` sobre `edge-net`. Para desarrollo local del frontend consultar [frontend/README.md](frontend/README.md).
+
+## Guía de Verificación y Prueba E2E en Máquina Ajena (Fase 5 — Revisor)
+
+Esta secuencia permite a cualquier revisor validar de principio a fin las **Fases 1 a 5** tras ejecutar `cp .env.example .env` y `docker compose up -d --build`:
+
+### 1. Estado `healthy` de los 18 contenedores y ausencia de puertos de datos en el host
+
+```bash
+docker compose ps
+```
+
+- **Resultado esperado:** los 18 contenedores en estado `Up ... (healthy)`. Únicamente `ticketing-api-gateway` (`0.0.0.0:8000->8000/tcp`) y `ticketing-frontend` (`0.0.0.0:4200->3000/tcp`) publican puertos al host; los 4 PostgreSQL (`5432/tcp`), Redis (`6379/tcp`), RabbitMQ (`5672/tcp`) y microservicios internos muestran solo puertos internos sin `0.0.0.0:`.
+
+### 2. Diagnóstico de logs de Queue Workers y consumo de recursos
+
+```bash
+docker compose logs --tail=50 bookings-worker availability-worker
+docker compose stats --no-stream
+```
+
+### 3. Verificación de usuario sin privilegios (`appuser`) y permisos mínimos de escritura (Fase 2)
+
+```bash
+# Validar identidad UID/GID 10001 (appuser:appgroup) en API y Queue Worker
+docker compose exec api-gateway whoami
+docker compose exec api-gateway id
+docker compose exec events-service id
+docker compose exec bookings-worker whoami
+docker compose exec bookings-worker id
+
+# Validar que el código fuente (app/) es de solo lectura (debe fallar con Permission denied)
+docker compose exec events-service sh -c "touch /var/www/html/app/test.txt"
+
+# Validar que storage/ y bootstrap/cache/ permiten escritura mínima requerida por Laravel
+docker compose exec events-service sh -c "touch /var/www/html/storage/logs/probe.tmp && rm /var/www/html/storage/logs/probe.tmp && echo OK_WRITABLE_STORAGE"
+```
+
+### 4. Prueba de cierre de puertos `5432` y `6379` desde el host (Fase 3)
+
+```bash
+# Confirmar en Docker que no existe mapeo de puertos al host en PostgreSQL ni Redis
+docker compose port events-db 5432
+docker compose port redis 6379
+
+# En Linux / macOS (debe rechazar la conexión en localhost:5432 y localhost:6379):
+nc -zv 127.0.0.1 5432
+nc -zv 127.0.0.1 6379
+```
+
+```powershell
+# En Windows PowerShell (TcpTestSucceeded debe ser False cuando ningún otro software local usa el puerto):
+Test-NetConnection -ComputerName 127.0.0.1 -Port 5432 -WarningAction SilentlyContinue | Select-Object RemotePort, TcpTestSucceeded
+Test-NetConnection -ComputerName 127.0.0.1 -Port 6379 -WarningAction SilentlyContinue | Select-Object RemotePort, TcpTestSucceeded
+```
+
+### 5. Prueba de resiliencia y reinicio automático ante caída abrupta (Fase 4)
+
+> **Nota técnica importante sobre `restart: unless-stopped` e `init: true`:** en Docker, ejecutar `docker stop <contenedor>` se registra como una parada administrativa deliberada, por lo que el demonio **no** reinicia el contenedor. Asimismo, el kernel de Linux ignora señales `SIGKILL` enviadas desde dentro del mismo *PID namespace* directamente contra `PID 1`. Gracias a que todos los servicios declaran `init: true` (`/sbin/docker-init` como `PID 1`), el proceso real del worker corre como hijo y terminar abruptamente dicho proceso (`pkill -9 -f "artisan rabbitmq:consume"`) provoca salida `137`, incrementa `RestartCount` y dispara la recuperación automática de Docker hasta volver a `healthy`.
+
+```bash
+# Simular caída abrupta (SIGKILL) del proceso consumidor en bookings-worker
+docker compose exec -T bookings-worker sh -c "pkill -9 -f 'artisan rabbitmq:consume'"
+
+# Esperar ~10 segundos y verificar RestartCount >= 1 y retorno automático a (healthy)
+sleep 10
+docker inspect -f "Status={{.State.Status}} Health={{.State.Health.Status}} RestartCount={{.RestartCount}}" ticketing-bookings-worker
+docker compose ps bookings-worker
+```
+
+### 6. Prueba funcional End-to-End (Autenticación + Contexto Tenant + Reserva + Pago + Worker QR + Persistencia)
+
+#### En Windows (PowerShell):
+
+```powershell
+# 1) Autenticarse como comprador USER y obtener Bearer token
+$login = Invoke-RestMethod -Method Post -Uri "http://localhost:8000/api/v1/auth/login" `
+  -ContentType "application/json" `
+  -Body '{"email":"user1@luna-live.test","password":"password"}'
+$token = $login.token
+$headers = @{ Authorization = "Bearer $token"; "X-Tenant-Slug" = "luna-live" }
+
+# 2) Obtener un evento publicado de luna-live y un asiento AVAILABLE
+$events = Invoke-RestMethod -Uri "http://localhost:8000/api/v1/events?tenant_slug=luna-live"
+$eventId = $events.data[0].id
+$seats = Invoke-RestMethod -Headers @{ "X-Tenant-Slug" = "luna-live" } `
+  -Uri "http://localhost:8000/api/v1/events/$eventId/seats?status=AVAILABLE"
+$seatId = $seats.data[0].id
+
+# 3) Crear reserva (POST /api/v1/bookings con token Bearer, X-Tenant-Slug e Idempotency-Key)
+$bookingHeaders = $headers + @{ "Idempotency-Key" = "e2e-booking-$([guid]::NewGuid())" }
+$booking = Invoke-RestMethod -Method Post -Uri "http://localhost:8000/api/v1/bookings" `
+  -Headers $bookingHeaders -ContentType "application/json" `
+  -Body (@{ event_id = $eventId; seat_ids = @($seatId) } | ConvertTo-Json)
+$bookingId = $booking.data.id
+$amountCents = $booking.data.total_amount_cents
+Write-Host "Reserva creada: $bookingId (estado inicial: $($booking.data.status), monto: $amountCents USD cents)"
+
+# 4) Procesar pago (POST /api/v1/payments) -> dispara evento RabbitMQ -> bookings-worker confirma y emite QR
+$paymentHeaders = $headers + @{ "Idempotency-Key" = "e2e-payment-$([guid]::NewGuid())" }
+$payment = Invoke-RestMethod -Method Post -Uri "http://localhost:8000/api/v1/payments" `
+  -Headers $paymentHeaders -ContentType "application/json" `
+  -Body (@{
+    booking_id      = $bookingId
+    amount_cents    = $amountCents
+    currency        = "USD"
+    payment_method  = "SIMULATED_CARD"
+    simulation_mode = "APPROVE"
+  } | ConvertTo-Json)
+Start-Sleep -Seconds 2
+$confirmed = Invoke-RestMethod -Headers $headers -Uri "http://localhost:8000/api/v1/bookings/$bookingId"
+$tickets = Invoke-RestMethod -Headers $headers -Uri "http://localhost:8000/api/v1/bookings/$bookingId/tickets"
+Write-Host "Estado tras worker: $($confirmed.data.status) | Boleto QR emitido: $($tickets.tickets[0].ticket_code)"
+
+# 5) Verificar persistencia real tras destruir y recrear contenedores (sin -v)
+docker compose down
+docker compose up -d --wait
+$persisted = Invoke-RestMethod -Headers $headers -Uri "http://localhost:8000/api/v1/bookings/$bookingId"
+$persistedTickets = Invoke-RestMethod -Headers $headers -Uri "http://localhost:8000/api/v1/bookings/$bookingId/tickets"
+Write-Host "Persistencia verificada tras down/up: $($persisted.data.id) -> $($persisted.data.status) | QR: $($persistedTickets.tickets[0].ticket_code)"
+```
+
+#### En Linux / macOS (Bash + `curl` + `python3`):
+
+```bash
+# 1) Login Bearer token
+TOKEN=$(curl -fsS -X POST http://localhost:8000/api/v1/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"user1@luna-live.test","password":"password"}' \
+  | python3 -c "import sys,json; print(json.load(sys.stdin)['token'])")
+
+# 2) Seleccionar evento y asiento libre en el tenant luna-live
+EVENT_ID=$(curl -fsS "http://localhost:8000/api/v1/events?tenant_slug=luna-live" \
+  | python3 -c "import sys,json; print(json.load(sys.stdin)['data'][0]['id'])")
+SEAT_ID=$(curl -fsS -H "X-Tenant-Slug: luna-live" "http://localhost:8000/api/v1/events/$EVENT_ID/seats?status=AVAILABLE" \
+  | python3 -c "import sys,json; print(json.load(sys.stdin)['data'][0]['id'])")
+
+# 3) Crear reserva y obtener ID + monto en centavos
+BOOKING_JSON=$(curl -fsS -X POST http://localhost:8000/api/v1/bookings \
+  -H "Authorization: Bearer $TOKEN" -H "X-Tenant-Slug: luna-live" \
+  -H "Idempotency-Key: e2e-bk-$(date +%s)" -H "Content-Type: application/json" \
+  -d "{\"event_id\":\"$EVENT_ID\",\"seat_ids\":[\"$SEAT_ID\"]}")
+BOOKING_ID=$(printf '%s' "$BOOKING_JSON" | python3 -c "import sys,json; print(json.load(sys.stdin)['data']['id'])")
+AMOUNT_CENTS=$(printf '%s' "$BOOKING_JSON" | python3 -c "import sys,json; print(json.load(sys.stdin)['data']['total_amount_cents'])")
+
+# 4) Procesar pago aprobado y verificar confirmación asíncrona + boleto QR
+curl -fsS -X POST http://localhost:8000/api/v1/payments \
+  -H "Authorization: Bearer $TOKEN" -H "X-Tenant-Slug: luna-live" \
+  -H "Idempotency-Key: e2e-pay-$(date +%s)" -H "Content-Type: application/json" \
+  -d "{\"booking_id\":\"$BOOKING_ID\",\"amount_cents\":$AMOUNT_CENTS,\"currency\":\"USD\",\"payment_method\":\"SIMULATED_CARD\",\"simulation_mode\":\"APPROVE\"}" && echo ""
+
+sleep 2
+curl -fsS -H "Authorization: Bearer $TOKEN" -H "X-Tenant-Slug: luna-live" \
+  "http://localhost:8000/api/v1/bookings/$BOOKING_ID/tickets" && echo ""
+
+# 5) Destruir y recrear contenedores verificando persistencia en volúmenes PostgreSQL y Redis AOF
+docker compose down
+docker compose up -d --wait
+curl -fsS -H "Authorization: Bearer $TOKEN" -H "X-Tenant-Slug: luna-live" \
+  "http://localhost:8000/api/v1/bookings/$BOOKING_ID/tickets" && echo ""
+```
 
 ## Tenants demo, autenticación única y shells por rol
 

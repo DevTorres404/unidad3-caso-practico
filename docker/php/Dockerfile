@@ -65,7 +65,9 @@ RUN apk add --no-cache \
     libzip \
     libpng \
     freetype \
-    libjpeg-turbo
+    libjpeg-turbo \
+    && addgroup -g 10001 -S appgroup \
+    && adduser -u 10001 -S -G appgroup -h /var/www/html -s /bin/bash appuser
 
 COPY --from=extensions /usr/local/lib/php/extensions/ /usr/local/lib/php/extensions/
 COPY --from=extensions /usr/local/etc/php/conf.d/ /usr/local/etc/php/conf.d/
@@ -78,9 +80,17 @@ COPY docker/php/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
 COPY docker/php/entrypoint-web.sh /usr/local/bin/entrypoint-web.sh
 COPY docker/php/entrypoint-worker.sh /usr/local/bin/entrypoint-worker.sh
 
+COPY --from=vendor /var/www/html /var/www/html
+
 RUN sed -i 's/\r$//' /usr/local/bin/entrypoint-web.sh /usr/local/bin/entrypoint-worker.sh \
     && chmod +x /usr/local/bin/entrypoint-web.sh /usr/local/bin/entrypoint-worker.sh \
     && mkdir -p \
+        /var/www/html/storage/app/public \
+        /var/www/html/storage/framework/cache/data \
+        /var/www/html/storage/framework/sessions \
+        /var/www/html/storage/framework/views \
+        /var/www/html/storage/logs \
+        /var/www/html/bootstrap/cache \
         /tmp/nginx/client_body \
         /tmp/nginx/proxy \
         /tmp/nginx/fastcgi \
@@ -88,13 +98,19 @@ RUN sed -i 's/\r$//' /usr/local/bin/entrypoint-web.sh /usr/local/bin/entrypoint-
         /tmp/nginx/scgi \
         /var/log/supervisor \
         /run/nginx \
-    && chown -R www-data:www-data /tmp/nginx /var/log/supervisor /run/nginx
-
-COPY --from=vendor --chown=www-data:www-data /var/www/html /var/www/html
+    && chown root:root /var/www/html \
+    && chmod -R a+rX,go-w /var/www/html \
+    && chown -R appuser:appgroup \
+        /var/www/html/storage \
+        /var/www/html/bootstrap/cache \
+        /tmp/nginx \
+        /var/log/supervisor \
+        /run/nginx \
+    && chmod -R ug+rwX,o-rwx /var/www/html/storage /var/www/html/bootstrap/cache
 
 WORKDIR /var/www/html
 
-USER www-data
+USER appuser
 
 EXPOSE 8000
 
