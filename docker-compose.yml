@@ -1,14 +1,158 @@
-x-php-service: &php-service
-  image: ticketing-php:local
-  build:
-    context: .
-    dockerfile: docker/php/Dockerfile
+x-hardened: &hardened
   restart: unless-stopped
-  networks:
-    - ticketing-net
+  security_opt:
+    - no-new-privileges:true
+
+x-http-healthcheck: &http-healthcheck
+  test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/api/health || exit 1"]
+  interval: 10s
+  timeout: 5s
+  retries: 5
+  start_period: 30s
+
+x-worker-healthcheck: &worker-healthcheck
+  test: ["CMD-SHELL", "pgrep -f 'artisan rabbitmq:consume' > /dev/null || exit 1"]
+  interval: 15s
+  timeout: 5s
+  retries: 5
+  start_period: 15s
+
+x-scheduler-healthcheck: &scheduler-healthcheck
+  test: ["CMD-SHELL", "pgrep -f 'artisan schedule:work' > /dev/null || exit 1"]
+  interval: 15s
+  timeout: 5s
+  retries: 5
+  start_period: 15s
+
+x-events-env: &events-env
+  APP_KEY: ${APP_KEY:-base64:dGlja2V0aW5nLWRlZmF1bHQtYXBwLWtleS0yMDI2LTAxLTAx}
+  CACHE_STORE: redis
+  SESSION_DRIVER: array
+  APP_ENV: ${APP_ENV:-local}
+  APP_DEBUG: ${APP_DEBUG:-false}
+  DB_CONNECTION: pgsql
+  DB_HOST: events-db
+  DB_PORT: 5432
+  DB_DATABASE: ${EVENTS_DB_DATABASE:-events_db}
+  DB_USERNAME: ${EVENTS_DB_USERNAME:-events_user}
+  DB_PASSWORD: ${EVENTS_DB_PASSWORD:-events_secret}
+  DB_APP_USERNAME: ${EVENTS_DB_APP_USERNAME:-events_app}
+  DB_APP_PASSWORD: ${EVENTS_DB_APP_PASSWORD:-events_app_secret}
+  DB_ADMIN_USERNAME: ${EVENTS_DB_USERNAME:-events_user}
+  DB_ADMIN_PASSWORD: ${EVENTS_DB_PASSWORD:-events_secret}
+  REDIS_HOST: redis
+  REDIS_PORT: 6379
+  REDIS_PASSWORD: ${REDIS_PASSWORD:-ticketing_redis_secret}
+  REDIS_PERSISTENT: "true"
+  RABBITMQ_HOST: rabbitmq
+  RABBITMQ_PORT: 5672
+  RABBITMQ_USER: ${RABBITMQ_USER:-ticketing}
+  RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-ticketing_secret}
+  RABBITMQ_VHOST: ${RABBITMQ_VHOST:-/}
+  RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-ticketing.events}
+  INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-change-me-internal-service-token-2026}
+  TENANT_BASE_DOMAINS: ${TENANT_BASE_DOMAINS:-localhost,127.0.0.1,ticketing.local}
+
+x-availability-env: &availability-env
+  APP_KEY: ${APP_KEY:-base64:dGlja2V0aW5nLWRlZmF1bHQtYXBwLWtleS0yMDI2LTAxLTAx}
+  CACHE_STORE: redis
+  SESSION_DRIVER: array
+  APP_ENV: ${APP_ENV:-local}
+  APP_DEBUG: ${APP_DEBUG:-false}
+  DB_CONNECTION: pgsql
+  DB_HOST: availability-db
+  DB_PORT: 5432
+  DB_DATABASE: ${AVAILABILITY_DB_DATABASE:-availability_db}
+  DB_USERNAME: ${AVAILABILITY_DB_USERNAME:-availability_user}
+  DB_PASSWORD: ${AVAILABILITY_DB_PASSWORD:-availability_secret}
+  DB_APP_USERNAME: ${AVAILABILITY_DB_APP_USERNAME:-availability_app}
+  DB_APP_PASSWORD: ${AVAILABILITY_DB_APP_PASSWORD:-availability_app_secret}
+  DB_ADMIN_USERNAME: ${AVAILABILITY_DB_USERNAME:-availability_user}
+  DB_ADMIN_PASSWORD: ${AVAILABILITY_DB_PASSWORD:-availability_secret}
+  REDIS_HOST: redis
+  REDIS_PORT: 6379
+  REDIS_PASSWORD: ${REDIS_PASSWORD:-ticketing_redis_secret}
+  REDIS_PERSISTENT: "true"
+  RABBITMQ_HOST: rabbitmq
+  RABBITMQ_PORT: 5672
+  RABBITMQ_USER: ${RABBITMQ_USER:-ticketing}
+  RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-ticketing_secret}
+  RABBITMQ_VHOST: ${RABBITMQ_VHOST:-/}
+  RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-ticketing.events}
+  INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-change-me-internal-service-token-2026}
+  TENANT_BASE_DOMAINS: ${TENANT_BASE_DOMAINS:-localhost,127.0.0.1,ticketing.local}
+
+x-bookings-env: &bookings-env
+  APP_KEY: ${APP_KEY:-base64:dGlja2V0aW5nLWRlZmF1bHQtYXBwLWtleS0yMDI2LTAxLTAx}
+  CACHE_STORE: redis
+  SESSION_DRIVER: array
+  APP_ENV: ${APP_ENV:-local}
+  APP_DEBUG: ${APP_DEBUG:-false}
+  DB_CONNECTION: pgsql
+  DB_HOST: bookings-db
+  DB_PORT: 5432
+  DB_DATABASE: ${BOOKINGS_DB_DATABASE:-bookings_db}
+  DB_USERNAME: ${BOOKINGS_DB_USERNAME:-bookings_user}
+  DB_PASSWORD: ${BOOKINGS_DB_PASSWORD:-bookings_secret}
+  DB_APP_USERNAME: ${BOOKINGS_DB_APP_USERNAME:-bookings_app}
+  DB_APP_PASSWORD: ${BOOKINGS_DB_APP_PASSWORD:-bookings_app_secret}
+  DB_ADMIN_USERNAME: ${BOOKINGS_DB_USERNAME:-bookings_user}
+  DB_ADMIN_PASSWORD: ${BOOKINGS_DB_PASSWORD:-bookings_secret}
+  REDIS_HOST: redis
+  REDIS_PORT: 6379
+  REDIS_PASSWORD: ${REDIS_PASSWORD:-ticketing_redis_secret}
+  REDIS_PERSISTENT: "true"
+  RABBITMQ_HOST: rabbitmq
+  RABBITMQ_PORT: 5672
+  RABBITMQ_USER: ${RABBITMQ_USER:-ticketing}
+  RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-ticketing_secret}
+  RABBITMQ_VHOST: ${RABBITMQ_VHOST:-/}
+  RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-ticketing.events}
+  AVAILABILITY_SERVICE_URL: http://availability-service:8000
+  INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-change-me-internal-service-token-2026}
+  TENANT_BASE_DOMAINS: ${TENANT_BASE_DOMAINS:-localhost,127.0.0.1,ticketing.local}
+  BOOKING_TTL_SECONDS: ${BOOKING_TTL_SECONDS:-600}
+  MAX_SEATS_PER_BOOKING: ${MAX_SEATS_PER_BOOKING:-10}
+  TICKET_SIGNING_SECRET: ${TICKET_SIGNING_SECRET:-change-me-ticket-hmac-secret-2026}
+
+x-payments-env: &payments-env
+  APP_KEY: ${APP_KEY:-base64:dGlja2V0aW5nLWRlZmF1bHQtYXBwLWtleS0yMDI2LTAxLTAx}
+  CACHE_STORE: redis
+  SESSION_DRIVER: array
+  APP_ENV: ${APP_ENV:-local}
+  APP_DEBUG: ${APP_DEBUG:-false}
+  DB_CONNECTION: pgsql
+  DB_HOST: payments-db
+  DB_PORT: 5432
+  DB_DATABASE: ${PAYMENTS_DB_DATABASE:-payments_db}
+  DB_USERNAME: ${PAYMENTS_DB_USERNAME:-payments_user}
+  DB_PASSWORD: ${PAYMENTS_DB_PASSWORD:-payments_secret}
+  DB_APP_USERNAME: ${PAYMENTS_DB_APP_USERNAME:-payments_app}
+  DB_APP_PASSWORD: ${PAYMENTS_DB_APP_PASSWORD:-payments_app_secret}
+  DB_ADMIN_USERNAME: ${PAYMENTS_DB_USERNAME:-payments_user}
+  DB_ADMIN_PASSWORD: ${PAYMENTS_DB_PASSWORD:-payments_secret}
+  REDIS_HOST: redis
+  REDIS_PORT: 6379
+  REDIS_PASSWORD: ${REDIS_PASSWORD:-ticketing_redis_secret}
+  REDIS_PERSISTENT: "true"
+  RABBITMQ_HOST: rabbitmq
+  RABBITMQ_PORT: 5672
+  RABBITMQ_USER: ${RABBITMQ_USER:-ticketing}
+  RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-ticketing_secret}
+  RABBITMQ_VHOST: ${RABBITMQ_VHOST:-/}
+  RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-ticketing.events}
+  BOOKINGS_SERVICE_URL: http://bookings-service:8000
+  INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-change-me-internal-service-token-2026}
+  TENANT_BASE_DOMAINS: ${TENANT_BASE_DOMAINS:-localhost,127.0.0.1,ticketing.local}
+  PAYMENT_SIMULATION_APPROVAL_RATE: ${PAYMENT_SIMULATION_APPROVAL_RATE:-0.85}
+  PAYMENT_SIMULATION_LATENCY_MS: ${PAYMENT_SIMULATION_LATENCY_MS:-0}
 
 services:
+  # ===========================================================================
+  # Edge Tier (Host-Exposed Entrypoints)
+  # ===========================================================================
   frontend:
+    <<: *hardened
     image: ticketing-frontend:local
     build:
       context: ./frontend
@@ -16,7 +160,6 @@ services:
       args:
         API_GATEWAY_URL: http://api-gateway:8000
     container_name: ticketing-frontend
-    restart: unless-stopped
     ports:
       - "${FRONTEND_PORT:-4200}:3000"
     environment:
@@ -28,152 +171,24 @@ services:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 10s
       timeout: 5s
-      retries: 10
-      start_period: 20s
+      retries: 5
+      start_period: 15s
     networks:
-      - ticketing-net
+      - edge-net
 
-  # ===========================================================================
-  # Infrastructure: PostgreSQL (Database per Service), Redis, RabbitMQ
-  # ===========================================================================
-  events-db:
-    image: postgres:16-alpine
-    container_name: ticketing-events-db
-    restart: unless-stopped
-    environment:
-      POSTGRES_DB: ${EVENTS_DB_DATABASE:-events_db}
-      POSTGRES_USER: ${EVENTS_DB_USERNAME:-events_user}
-      POSTGRES_PASSWORD: ${EVENTS_DB_PASSWORD:-events_secret}
-    ports:
-      - "127.0.0.1:${EVENTS_DB_HOST_PORT:-5432}:5432"
-    volumes:
-      - events_db_data:/var/lib/postgresql/data
-      - ./docker/postgres/init-rls-roles.sql:/docker-entrypoint-initdb.d/01-init-rls-roles.sql:ro
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${EVENTS_DB_USERNAME:-events_user} -d ${EVENTS_DB_DATABASE:-events_db}"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-    networks:
-      - ticketing-net
-
-  availability-db:
-    image: postgres:16-alpine
-    container_name: ticketing-availability-db
-    restart: unless-stopped
-    environment:
-      POSTGRES_DB: ${AVAILABILITY_DB_DATABASE:-availability_db}
-      POSTGRES_USER: ${AVAILABILITY_DB_USERNAME:-availability_user}
-      POSTGRES_PASSWORD: ${AVAILABILITY_DB_PASSWORD:-availability_secret}
-    ports:
-      - "127.0.0.1:${AVAILABILITY_DB_HOST_PORT:-5433}:5432"
-    volumes:
-      - availability_db_data:/var/lib/postgresql/data
-      - ./docker/postgres/init-rls-roles.sql:/docker-entrypoint-initdb.d/01-init-rls-roles.sql:ro
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${AVAILABILITY_DB_USERNAME:-availability_user} -d ${AVAILABILITY_DB_DATABASE:-availability_db}"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-    networks:
-      - ticketing-net
-
-  bookings-db:
-    image: postgres:16-alpine
-    container_name: ticketing-bookings-db
-    restart: unless-stopped
-    environment:
-      POSTGRES_DB: ${BOOKINGS_DB_DATABASE:-bookings_db}
-      POSTGRES_USER: ${BOOKINGS_DB_USERNAME:-bookings_user}
-      POSTGRES_PASSWORD: ${BOOKINGS_DB_PASSWORD:-bookings_secret}
-    ports:
-      - "127.0.0.1:${BOOKINGS_DB_HOST_PORT:-5434}:5432"
-    volumes:
-      - bookings_db_data:/var/lib/postgresql/data
-      - ./docker/postgres/init-rls-roles.sql:/docker-entrypoint-initdb.d/01-init-rls-roles.sql:ro
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${BOOKINGS_DB_USERNAME:-bookings_user} -d ${BOOKINGS_DB_DATABASE:-bookings_db}"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-    networks:
-      - ticketing-net
-
-  payments-db:
-    image: postgres:16-alpine
-    container_name: ticketing-payments-db
-    restart: unless-stopped
-    environment:
-      POSTGRES_DB: ${PAYMENTS_DB_DATABASE:-payments_db}
-      POSTGRES_USER: ${PAYMENTS_DB_USERNAME:-payments_user}
-      POSTGRES_PASSWORD: ${PAYMENTS_DB_PASSWORD:-payments_secret}
-    ports:
-      - "127.0.0.1:${PAYMENTS_DB_HOST_PORT:-5435}:5432"
-    volumes:
-      - payments_db_data:/var/lib/postgresql/data
-      - ./docker/postgres/init-rls-roles.sql:/docker-entrypoint-initdb.d/01-init-rls-roles.sql:ro
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${PAYMENTS_DB_USERNAME:-payments_user} -d ${PAYMENTS_DB_DATABASE:-payments_db}"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-    networks:
-      - ticketing-net
-
-  redis:
-    image: redis:7-alpine
-    container_name: ticketing-redis
-    restart: unless-stopped
-    command: ["redis-server", "--appendonly", "yes"]
-    ports:
-      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
-    volumes:
-      - redis_data:/data
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-    networks:
-      - ticketing-net
-
-  rabbitmq:
-    image: rabbitmq:3.13-management-alpine
-    container_name: ticketing-rabbitmq
-    restart: unless-stopped
-    environment:
-      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-ticketing}
-      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-ticketing_secret}
-      RABBITMQ_DEFAULT_VHOST: ${RABBITMQ_VHOST:-/}
-    ports:
-      - "127.0.0.1:${RABBITMQ_PORT:-5672}:5672"
-      - "127.0.0.1:${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
-    volumes:
-      - rabbitmq_data:/var/lib/rabbitmq
-      - ./docker/rabbitmq/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
-      - ./docker/rabbitmq/definitions.json:/etc/rabbitmq/definitions.json:ro
-    healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
-      interval: 10s
-      timeout: 10s
-      retries: 10
-    networks:
-      - ticketing-net
-
-  # ===========================================================================
-  # Microservices (Laravel) & API Gateway
-  # El frontend DEBE usar api-gateway:8000; los puertos de los servicios de negocio
-  # (8001-8004) son de depuración local enlazados a loopback y no son públicos.
-  # ===========================================================================
   api-gateway:
-    <<: *php-service
+    <<: *hardened
+    image: ticketing-api-gateway:local
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+      args:
+        SERVICE_NAME: api-gateway
     container_name: ticketing-api-gateway
     ports:
       - "${GATEWAY_PORT:-8000}:8000"
-    volumes:
-      - ./services/api-gateway:/var/www/html
-      - gateway_vendor:/var/www/html/vendor
     environment:
+      APP_KEY: ${APP_KEY:-base64:dGlja2V0aW5nLWRlZmF1bHQtYXBwLWtleS0yMDI2LTAxLTAx}
       CACHE_STORE: redis
       SESSION_DRIVER: array
       APP_ENV: ${APP_ENV:-local}
@@ -187,8 +202,13 @@ services:
       TENANT_BASE_DOMAINS: ${TENANT_BASE_DOMAINS:-localhost,127.0.0.1,ticketing.local}
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-ticketing_redis_secret}
       REDIS_PERSISTENT: "true"
+      AUTO_MIGRATE: "false"
+      AUTO_SEED: ${AUTO_SEED:-true}
     depends_on:
+      redis:
+        condition: service_healthy
       events-service:
         condition: service_healthy
       availability-service:
@@ -197,47 +217,157 @@ services:
         condition: service_healthy
       payments-service:
         condition: service_healthy
+    healthcheck: *http-healthcheck
+    networks:
+      - edge-net
+      - backend-net
+      - data-net
+
+  # ===========================================================================
+  # Data Tier (Internal-Only: PostgreSQL per Service, Redis, RabbitMQ)
+  # ===========================================================================
+  events-db:
+    <<: *hardened
+    image: postgres:16-alpine
+    container_name: ticketing-events-db
+    environment:
+      POSTGRES_DB: ${EVENTS_DB_DATABASE:-events_db}
+      POSTGRES_USER: ${EVENTS_DB_USERNAME:-events_user}
+      POSTGRES_PASSWORD: ${EVENTS_DB_PASSWORD:-events_secret}
+    expose:
+      - "5432"
+    volumes:
+      - events_db_data:/var/lib/postgresql/data
+      - ./docker/postgres/init-rls-roles.sql:/docker-entrypoint-initdb.d/01-init-rls-roles.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/api/health || exit 1"]
-      interval: 10s
+      test: ["CMD-SHELL", "pg_isready -U ${EVENTS_DB_USERNAME:-events_user} -d ${EVENTS_DB_DATABASE:-events_db}"]
+      interval: 5s
       timeout: 5s
       retries: 10
-      start_period: 120s
+    networks:
+      - data-net
 
-  events-service: &events-app
-    <<: *php-service
-    container_name: ticketing-events-service
-    ports:
-      - "127.0.0.1:${EVENTS_SERVICE_PORT:-8001}:8000"
-    volumes:
-      - ./services/events-service:/var/www/html
-      - events_vendor:/var/www/html/vendor
+  availability-db:
+    <<: *hardened
+    image: postgres:16-alpine
+    container_name: ticketing-availability-db
     environment:
-      CACHE_STORE: redis
-      SESSION_DRIVER: array
-      APP_ENV: ${APP_ENV:-local}
-      APP_DEBUG: ${APP_DEBUG:-false}
-      DB_CONNECTION: pgsql
-      DB_HOST: events-db
-      DB_PORT: 5432
-      DB_DATABASE: ${EVENTS_DB_DATABASE:-events_db}
-      DB_USERNAME: ${EVENTS_DB_USERNAME:-events_user}
-      DB_PASSWORD: ${EVENTS_DB_PASSWORD:-events_secret}
-      DB_APP_USERNAME: ${EVENTS_DB_APP_USERNAME:-events_app}
-      DB_APP_PASSWORD: ${EVENTS_DB_APP_PASSWORD:-events_app_secret}
-      DB_ADMIN_USERNAME: ${EVENTS_DB_USERNAME:-events_user}
-      DB_ADMIN_PASSWORD: ${EVENTS_DB_PASSWORD:-events_secret}
-      REDIS_HOST: redis
-      REDIS_PORT: 6379
-      REDIS_PERSISTENT: "true"
-      RABBITMQ_HOST: rabbitmq
-      RABBITMQ_PORT: 5672
-      RABBITMQ_USER: ${RABBITMQ_USER:-ticketing}
-      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-ticketing_secret}
-      RABBITMQ_VHOST: ${RABBITMQ_VHOST:-/}
-      RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-ticketing.events}
-      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-change-me-internal-service-token-2026}
-      TENANT_BASE_DOMAINS: ${TENANT_BASE_DOMAINS:-localhost,127.0.0.1,ticketing.local}
+      POSTGRES_DB: ${AVAILABILITY_DB_DATABASE:-availability_db}
+      POSTGRES_USER: ${AVAILABILITY_DB_USERNAME:-availability_user}
+      POSTGRES_PASSWORD: ${AVAILABILITY_DB_PASSWORD:-availability_secret}
+    expose:
+      - "5432"
+    volumes:
+      - availability_db_data:/var/lib/postgresql/data
+      - ./docker/postgres/init-rls-roles.sql:/docker-entrypoint-initdb.d/01-init-rls-roles.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${AVAILABILITY_DB_USERNAME:-availability_user} -d ${AVAILABILITY_DB_DATABASE:-availability_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - data-net
+
+  bookings-db:
+    <<: *hardened
+    image: postgres:16-alpine
+    container_name: ticketing-bookings-db
+    environment:
+      POSTGRES_DB: ${BOOKINGS_DB_DATABASE:-bookings_db}
+      POSTGRES_USER: ${BOOKINGS_DB_USERNAME:-bookings_user}
+      POSTGRES_PASSWORD: ${BOOKINGS_DB_PASSWORD:-bookings_secret}
+    expose:
+      - "5432"
+    volumes:
+      - bookings_db_data:/var/lib/postgresql/data
+      - ./docker/postgres/init-rls-roles.sql:/docker-entrypoint-initdb.d/01-init-rls-roles.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${BOOKINGS_DB_USERNAME:-bookings_user} -d ${BOOKINGS_DB_DATABASE:-bookings_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - data-net
+
+  payments-db:
+    <<: *hardened
+    image: postgres:16-alpine
+    container_name: ticketing-payments-db
+    environment:
+      POSTGRES_DB: ${PAYMENTS_DB_DATABASE:-payments_db}
+      POSTGRES_USER: ${PAYMENTS_DB_USERNAME:-payments_user}
+      POSTGRES_PASSWORD: ${PAYMENTS_DB_PASSWORD:-payments_secret}
+    expose:
+      - "5432"
+    volumes:
+      - payments_db_data:/var/lib/postgresql/data
+      - ./docker/postgres/init-rls-roles.sql:/docker-entrypoint-initdb.d/01-init-rls-roles.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PAYMENTS_DB_USERNAME:-payments_user} -d ${PAYMENTS_DB_DATABASE:-payments_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - data-net
+
+  redis:
+    <<: *hardened
+    image: redis:7-alpine
+    container_name: ticketing-redis
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:-ticketing_redis_secret}"]
+    expose:
+      - "6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"${REDIS_PASSWORD:-ticketing_redis_secret}\" redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - data-net
+
+  rabbitmq:
+    <<: *hardened
+    image: rabbitmq:3.13-management-alpine
+    container_name: ticketing-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-ticketing}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-ticketing_secret}
+      RABBITMQ_DEFAULT_VHOST: ${RABBITMQ_VHOST:-/}
+    expose:
+      - "5672"
+      - "15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+      - ./docker/rabbitmq/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
+      - ./docker/rabbitmq/definitions.json:/etc/rabbitmq/definitions.json:ro
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+    networks:
+      - data-net
+
+  # ===========================================================================
+  # Backend Tier (Internal-Only Domain Microservices)
+  # ===========================================================================
+  events-service:
+    <<: *hardened
+    image: ticketing-events-service:local
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+      args:
+        SERVICE_NAME: events-service
+    container_name: ticketing-events-service
+    expose:
+      - "8000"
+    environment:
+      <<: *events-env
+      AUTO_MIGRATE: ${AUTO_MIGRATE:-true}
+      AUTO_SEED: ${AUTO_SEED:-true}
     depends_on:
       events-db:
         condition: service_healthy
@@ -245,47 +375,26 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
-    healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/api/health || exit 1"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-      start_period: 120s
+    healthcheck: *http-healthcheck
+    networks:
+      - backend-net
+      - data-net
 
-  availability-service: &availability-app
-    <<: *php-service
+  availability-service:
+    <<: *hardened
+    image: ticketing-availability-service:local
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+      args:
+        SERVICE_NAME: availability-service
     container_name: ticketing-availability-service
-    ports:
-      - "127.0.0.1:${AVAILABILITY_SERVICE_PORT:-8002}:8000"
-    volumes:
-      - ./services/availability-service:/var/www/html
-      - availability_vendor:/var/www/html/vendor
+    expose:
+      - "8000"
     environment:
-      CACHE_STORE: redis
-      SESSION_DRIVER: array
-      APP_ENV: ${APP_ENV:-local}
-      APP_DEBUG: ${APP_DEBUG:-false}
-      DB_CONNECTION: pgsql
-      DB_HOST: availability-db
-      DB_PORT: 5432
-      DB_DATABASE: ${AVAILABILITY_DB_DATABASE:-availability_db}
-      DB_USERNAME: ${AVAILABILITY_DB_USERNAME:-availability_user}
-      DB_PASSWORD: ${AVAILABILITY_DB_PASSWORD:-availability_secret}
-      DB_APP_USERNAME: ${AVAILABILITY_DB_APP_USERNAME:-availability_app}
-      DB_APP_PASSWORD: ${AVAILABILITY_DB_APP_PASSWORD:-availability_app_secret}
-      DB_ADMIN_USERNAME: ${AVAILABILITY_DB_USERNAME:-availability_user}
-      DB_ADMIN_PASSWORD: ${AVAILABILITY_DB_PASSWORD:-availability_secret}
-      REDIS_HOST: redis
-      REDIS_PORT: 6379
-      REDIS_PERSISTENT: "true"
-      RABBITMQ_HOST: rabbitmq
-      RABBITMQ_PORT: 5672
-      RABBITMQ_USER: ${RABBITMQ_USER:-ticketing}
-      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-ticketing_secret}
-      RABBITMQ_VHOST: ${RABBITMQ_VHOST:-/}
-      RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-ticketing.events}
-      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-change-me-internal-service-token-2026}
-      TENANT_BASE_DOMAINS: ${TENANT_BASE_DOMAINS:-localhost,127.0.0.1,ticketing.local}
+      <<: *availability-env
+      AUTO_MIGRATE: ${AUTO_MIGRATE:-true}
+      AUTO_SEED: ${AUTO_SEED:-true}
     depends_on:
       availability-db:
         condition: service_healthy
@@ -293,91 +402,26 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
-    healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/api/health || exit 1"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-      start_period: 120s
+    healthcheck: *http-healthcheck
+    networks:
+      - backend-net
+      - data-net
 
-  availability-worker:
-    <<: *php-service
-    container_name: ticketing-availability-worker
-    stop_signal: SIGTERM
-    entrypoint: ["/usr/local/bin/entrypoint-worker.sh"]
-    command: ["php", "artisan", "rabbitmq:consume-availability"]
-    volumes:
-      - ./services/availability-service:/var/www/html
-      - availability_vendor:/var/www/html/vendor
-    environment:
-      SERVICE_NAME: availability-worker
-      CACHE_STORE: redis
-      SESSION_DRIVER: array
-      APP_ENV: ${APP_ENV:-local}
-      DB_CONNECTION: pgsql
-      DB_HOST: availability-db
-      DB_PORT: 5432
-      DB_DATABASE: ${AVAILABILITY_DB_DATABASE:-availability_db}
-      DB_USERNAME: ${AVAILABILITY_DB_USERNAME:-availability_user}
-      DB_PASSWORD: ${AVAILABILITY_DB_PASSWORD:-availability_secret}
-      DB_APP_USERNAME: ${AVAILABILITY_DB_APP_USERNAME:-availability_app}
-      DB_APP_PASSWORD: ${AVAILABILITY_DB_APP_PASSWORD:-availability_app_secret}
-      DB_ADMIN_USERNAME: ${AVAILABILITY_DB_USERNAME:-availability_user}
-      DB_ADMIN_PASSWORD: ${AVAILABILITY_DB_PASSWORD:-availability_secret}
-      REDIS_HOST: redis
-      REDIS_PORT: 6379
-      RABBITMQ_HOST: rabbitmq
-      RABBITMQ_PORT: 5672
-      RABBITMQ_USER: ${RABBITMQ_USER:-ticketing}
-      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-ticketing_secret}
-      RABBITMQ_VHOST: ${RABBITMQ_VHOST:-/}
-      RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-ticketing.events}
-    depends_on:
-      availability-db:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      rabbitmq:
-        condition: service_healthy
-
-  bookings-service: &bookings-app
-    <<: *php-service
+  bookings-service:
+    <<: *hardened
+    image: ticketing-bookings-service:local
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+      args:
+        SERVICE_NAME: bookings-service
     container_name: ticketing-bookings-service
-    ports:
-      - "127.0.0.1:${BOOKINGS_SERVICE_PORT:-8003}:8000"
-    volumes:
-      - ./services/bookings-service:/var/www/html
-      - bookings_vendor:/var/www/html/vendor
+    expose:
+      - "8000"
     environment:
-      CACHE_STORE: redis
-      SESSION_DRIVER: array
-      APP_ENV: ${APP_ENV:-local}
-      APP_DEBUG: ${APP_DEBUG:-false}
-      DB_CONNECTION: pgsql
-      DB_HOST: bookings-db
-      DB_PORT: 5432
-      DB_DATABASE: ${BOOKINGS_DB_DATABASE:-bookings_db}
-      DB_USERNAME: ${BOOKINGS_DB_USERNAME:-bookings_user}
-      DB_PASSWORD: ${BOOKINGS_DB_PASSWORD:-bookings_secret}
-      DB_APP_USERNAME: ${BOOKINGS_DB_APP_USERNAME:-bookings_app}
-      DB_APP_PASSWORD: ${BOOKINGS_DB_APP_PASSWORD:-bookings_app_secret}
-      DB_ADMIN_USERNAME: ${BOOKINGS_DB_USERNAME:-bookings_user}
-      DB_ADMIN_PASSWORD: ${BOOKINGS_DB_PASSWORD:-bookings_secret}
-      REDIS_HOST: redis
-      REDIS_PORT: 6379
-      REDIS_PERSISTENT: "true"
-      RABBITMQ_HOST: rabbitmq
-      RABBITMQ_PORT: 5672
-      RABBITMQ_USER: ${RABBITMQ_USER:-ticketing}
-      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-ticketing_secret}
-      RABBITMQ_VHOST: ${RABBITMQ_VHOST:-/}
-      RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-ticketing.events}
-      AVAILABILITY_SERVICE_URL: http://availability-service:8000
-      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-change-me-internal-service-token-2026}
-      TENANT_BASE_DOMAINS: ${TENANT_BASE_DOMAINS:-localhost,127.0.0.1,ticketing.local}
-      BOOKING_TTL_SECONDS: ${BOOKING_TTL_SECONDS:-600}
-      MAX_SEATS_PER_BOOKING: ${MAX_SEATS_PER_BOOKING:-10}
-      TICKET_SIGNING_SECRET: ${TICKET_SIGNING_SECRET:-change-me-ticket-hmac-secret-2026}
+      <<: *bookings-env
+      AUTO_MIGRATE: ${AUTO_MIGRATE:-true}
+      AUTO_SEED: ${AUTO_SEED:-true}
     depends_on:
       bookings-db:
         condition: service_healthy
@@ -387,96 +431,26 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
-    healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/api/health || exit 1"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-      start_period: 120s
+    healthcheck: *http-healthcheck
+    networks:
+      - backend-net
+      - data-net
 
-  bookings-worker:
-    <<: *php-service
-    container_name: ticketing-bookings-worker
-    stop_signal: SIGTERM
-    entrypoint: ["/usr/local/bin/entrypoint-worker.sh"]
-    command: ["php", "artisan", "rabbitmq:consume-bookings"]
-    volumes:
-      - ./services/bookings-service:/var/www/html
-      - bookings_vendor:/var/www/html/vendor
-    environment:
-      SERVICE_NAME: bookings-worker
-      AVAILABILITY_SERVICE_URL: http://availability-service:8000
-      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-change-me-internal-service-token-2026}
-      TENANT_BASE_DOMAINS: ${TENANT_BASE_DOMAINS:-localhost,127.0.0.1,ticketing.local}
-      CACHE_STORE: redis
-      SESSION_DRIVER: array
-      APP_ENV: ${APP_ENV:-local}
-      DB_CONNECTION: pgsql
-      DB_HOST: bookings-db
-      DB_PORT: 5432
-      DB_DATABASE: ${BOOKINGS_DB_DATABASE:-bookings_db}
-      DB_USERNAME: ${BOOKINGS_DB_USERNAME:-bookings_user}
-      DB_PASSWORD: ${BOOKINGS_DB_PASSWORD:-bookings_secret}
-      DB_APP_USERNAME: ${BOOKINGS_DB_APP_USERNAME:-bookings_app}
-      DB_APP_PASSWORD: ${BOOKINGS_DB_APP_PASSWORD:-bookings_app_secret}
-      DB_ADMIN_USERNAME: ${BOOKINGS_DB_USERNAME:-bookings_user}
-      DB_ADMIN_PASSWORD: ${BOOKINGS_DB_PASSWORD:-bookings_secret}
-      REDIS_HOST: redis
-      REDIS_PORT: 6379
-      RABBITMQ_HOST: rabbitmq
-      RABBITMQ_PORT: 5672
-      RABBITMQ_USER: ${RABBITMQ_USER:-ticketing}
-      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-ticketing_secret}
-      RABBITMQ_VHOST: ${RABBITMQ_VHOST:-/}
-      RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-ticketing.events}
-      TICKET_SIGNING_SECRET: ${TICKET_SIGNING_SECRET:-change-me-ticket-hmac-secret-2026}
-    depends_on:
-      bookings-db:
-        condition: service_healthy
-      availability-service:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      rabbitmq:
-        condition: service_healthy
-
-  payments-service: &payments-app
-    <<: *php-service
+  payments-service:
+    <<: *hardened
+    image: ticketing-payments-service:local
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+      args:
+        SERVICE_NAME: payments-service
     container_name: ticketing-payments-service
-    ports:
-      - "127.0.0.1:${PAYMENTS_SERVICE_PORT:-8004}:8000"
-    volumes:
-      - ./services/payments-service:/var/www/html
-      - payments_vendor:/var/www/html/vendor
+    expose:
+      - "8000"
     environment:
-      CACHE_STORE: redis
-      SESSION_DRIVER: array
-      APP_ENV: ${APP_ENV:-local}
-      APP_DEBUG: ${APP_DEBUG:-false}
-      DB_CONNECTION: pgsql
-      DB_HOST: payments-db
-      DB_PORT: 5432
-      DB_DATABASE: ${PAYMENTS_DB_DATABASE:-payments_db}
-      DB_USERNAME: ${PAYMENTS_DB_USERNAME:-payments_user}
-      DB_PASSWORD: ${PAYMENTS_DB_PASSWORD:-payments_secret}
-      DB_APP_USERNAME: ${PAYMENTS_DB_APP_USERNAME:-payments_app}
-      DB_APP_PASSWORD: ${PAYMENTS_DB_APP_PASSWORD:-payments_app_secret}
-      DB_ADMIN_USERNAME: ${PAYMENTS_DB_USERNAME:-payments_user}
-      DB_ADMIN_PASSWORD: ${PAYMENTS_DB_PASSWORD:-payments_secret}
-      REDIS_HOST: redis
-      REDIS_PORT: 6379
-      REDIS_PERSISTENT: "true"
-      RABBITMQ_HOST: rabbitmq
-      RABBITMQ_PORT: 5672
-      RABBITMQ_USER: ${RABBITMQ_USER:-ticketing}
-      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-ticketing_secret}
-      RABBITMQ_VHOST: ${RABBITMQ_VHOST:-/}
-      RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-ticketing.events}
-      BOOKINGS_SERVICE_URL: http://bookings-service:8000
-      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-change-me-internal-service-token-2026}
-      TENANT_BASE_DOMAINS: ${TENANT_BASE_DOMAINS:-localhost,127.0.0.1,ticketing.local}
-      PAYMENT_SIMULATION_APPROVAL_RATE: ${PAYMENT_SIMULATION_APPROVAL_RATE:-0.85}
-      PAYMENT_SIMULATION_LATENCY_MS: ${PAYMENT_SIMULATION_LATENCY_MS:-0}
+      <<: *payments-env
+      AUTO_MIGRATE: ${AUTO_MIGRATE:-true}
+      AUTO_SEED: ${AUTO_SEED:-true}
     depends_on:
       payments-db:
         condition: service_healthy
@@ -486,56 +460,169 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
-    healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/api/health || exit 1"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-      start_period: 120s
+    healthcheck: *http-healthcheck
+    networks:
+      - backend-net
+      - data-net
+
+  # ===========================================================================
+  # Background Workers and Schedulers (Reuse Domain Service Images)
+  # ===========================================================================
+  availability-worker:
+    <<: *hardened
+    image: ticketing-availability-service:local
+    container_name: ticketing-availability-worker
+    stop_signal: SIGTERM
+    entrypoint: ["/usr/local/bin/entrypoint-worker.sh"]
+    command: ["php", "artisan", "rabbitmq:consume-availability"]
+    environment:
+      <<: *availability-env
+      SERVICE_NAME: availability-worker
+    depends_on:
+      availability-db:
+        condition: service_healthy
+      availability-service:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck: *worker-healthcheck
+    networks:
+      - backend-net
+      - data-net
+
+  bookings-worker:
+    <<: *hardened
+    image: ticketing-bookings-service:local
+    container_name: ticketing-bookings-worker
+    stop_signal: SIGTERM
+    entrypoint: ["/usr/local/bin/entrypoint-worker.sh"]
+    command: ["php", "artisan", "rabbitmq:consume-bookings"]
+    environment:
+      <<: *bookings-env
+      SERVICE_NAME: bookings-worker
+    depends_on:
+      bookings-db:
+        condition: service_healthy
+      availability-service:
+        condition: service_healthy
+      bookings-service:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck: *worker-healthcheck
+    networks:
+      - backend-net
+      - data-net
 
   events-scheduler:
-    <<: *events-app
+    <<: *hardened
+    image: ticketing-events-service:local
     container_name: ticketing-events-scheduler
     stop_signal: SIGTERM
-    ports: []
     entrypoint: ["/usr/local/bin/entrypoint-worker.sh"]
     command: ["php", "artisan", "schedule:work"]
-    healthcheck:
-      disable: true
-
-  payments-scheduler:
-    <<: *payments-app
-    container_name: ticketing-payments-scheduler
-    stop_signal: SIGTERM
-    ports: []
-    entrypoint: ["/usr/local/bin/entrypoint-worker.sh"]
-    command: ["php", "artisan", "schedule:work"]
-    healthcheck:
-      disable: true
-
-  bookings-scheduler:
-    <<: *bookings-app
-    container_name: ticketing-bookings-scheduler
-    stop_signal: SIGTERM
-    ports: []
-    entrypoint: ["/usr/local/bin/entrypoint-worker.sh"]
-    command: ["php", "artisan", "schedule:work"]
-    healthcheck:
-      disable: true
+    environment:
+      <<: *events-env
+    depends_on:
+      events-db:
+        condition: service_healthy
+      events-service:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck: *scheduler-healthcheck
+    networks:
+      - backend-net
+      - data-net
 
   availability-scheduler:
-    <<: *availability-app
+    <<: *hardened
+    image: ticketing-availability-service:local
     container_name: ticketing-availability-scheduler
     stop_signal: SIGTERM
-    ports: []
     entrypoint: ["/usr/local/bin/entrypoint-worker.sh"]
     command: ["php", "artisan", "schedule:work"]
-    healthcheck:
-      disable: true
+    environment:
+      <<: *availability-env
+    depends_on:
+      availability-db:
+        condition: service_healthy
+      availability-service:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck: *scheduler-healthcheck
+    networks:
+      - backend-net
+      - data-net
+
+  bookings-scheduler:
+    <<: *hardened
+    image: ticketing-bookings-service:local
+    container_name: ticketing-bookings-scheduler
+    stop_signal: SIGTERM
+    entrypoint: ["/usr/local/bin/entrypoint-worker.sh"]
+    command: ["php", "artisan", "schedule:work"]
+    environment:
+      <<: *bookings-env
+    depends_on:
+      bookings-db:
+        condition: service_healthy
+      availability-service:
+        condition: service_healthy
+      bookings-service:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck: *scheduler-healthcheck
+    networks:
+      - backend-net
+      - data-net
+
+  payments-scheduler:
+    <<: *hardened
+    image: ticketing-payments-service:local
+    container_name: ticketing-payments-scheduler
+    stop_signal: SIGTERM
+    entrypoint: ["/usr/local/bin/entrypoint-worker.sh"]
+    command: ["php", "artisan", "schedule:work"]
+    environment:
+      <<: *payments-env
+    depends_on:
+      payments-db:
+        condition: service_healthy
+      bookings-service:
+        condition: service_healthy
+      payments-service:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck: *scheduler-healthcheck
+    networks:
+      - backend-net
+      - data-net
 
 networks:
-  ticketing-net:
+  edge-net:
     driver: bridge
+  backend-net:
+    driver: bridge
+    internal: true
+  data-net:
+    driver: bridge
+    internal: true
 
 volumes:
   events_db_data:
@@ -544,8 +631,3 @@ volumes:
   payments_db_data:
   redis_data:
   rabbitmq_data:
-  gateway_vendor:
-  events_vendor:
-  availability_vendor:
-  bookings_vendor:
-  payments_vendor:

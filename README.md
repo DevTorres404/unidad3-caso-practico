@@ -33,37 +33,69 @@ El aislamiento lógico entre organizaciones (*tenants*) y la experiencia unifica
      - **Plataforma:** `platform_*_metrics` para agregados globales de `SUPER_ADMIN`.
      - **Marketplace:** `marketplace_published_events(uuid[], text, text)`, `marketplace_event_sections(uuid)`, `marketplace_event_tenant(uuid)` en `events-service`; `marketplace_user_bookings(uuid)`, `marketplace_booking_owner_tenant(uuid)`, `marketplace_ticket_owner_tenant(text)` en `bookings-service`; `marketplace_payment_owner_tenant(uuid)` en `payments-service`.
 
-## Preparación local con Docker
+## Preparación y levantamiento con Docker
 
-Requisitos: Docker con Compose, Node.js 24 para regenerar contratos y, opcionalmente, para el frontend. Ejecutar desde la raíz en PowerShell. Los comandos de preparación conservan los archivos `.env` existentes.
+Requisitos en cualquier máquina limpia: **solo Docker con Docker Compose** (no requiere PHP, Composer ni Node.js en el host; las imágenes son multi-stage inmutables y sin `root`).
+
+### 1. Levantar toda la plataforma lista para usar (1 comando)
+
+```bash
+# Construir, levantar los 18 contenedores y ejecutar automáticamente migraciones + datos demo
+docker compose up -d --build
+```
+
+Opcionalmente, si se desean personalizar variables antes de levantar, se puede copiar `.env.example` a `.env` (`cp .env.example .env`); `docker-compose.yml` incluye valores por defecto funcionales para levantar sin configuración previa.
+
+En PowerShell (Windows), también existe la opción de agrupar los servicios en 4 stacks visuales en Docker Desktop:
 
 ```powershell
 if (!(Test-Path .env)) { Copy-Item .env.example .env }
-
-# Opción A (recomendada en Docker Desktop — 4 stacks visuales agrupados):
 .\scripts\docker-stacks.ps1 up -Build
-
-# Opción B (stack único tradicional — ejecutar '.\scripts\docker-stacks.ps1 down' antes si ya usabas la Opción A):
-# docker compose up -d --build
-
-# Ejecutar migraciones (rol DDL pgsql_admin) y sembrado reproducible multitenant:
-.\scripts\seed-demo.ps1
-node scripts/generate-api-contracts.mjs
 ```
 
-> Nota: `docker-compose.yml` y `docker/stacks/*.yml` comparten los mismos nombres de contenedor (`ticketing-*`) y volúmenes persistentes. Usa solo uno a la vez (ejecuta `down` antes de cambiar entre ambos). Los entrypoints hidratan automáticamente los volúmenes `vendor/`, inicializan `.env` y `APP_KEY` en clones limpios, y aíslan las cachés de Laravel en `/tmp` por contenedor.
+> **Arranque automático idempotente (`AUTO_MIGRATE` / `AUTO_SEED`):** en un único comando (`docker compose up -d --build`), los servicios web de dominio ejecutan automáticamente sus migraciones DDL contra `pgsql_admin` y siembran los datos demo idempotentes (eventos, asientos, tenants y usuarios/tokens de `api-gateway` en Redis) antes de exponerse como `healthy`. En entornos productivos con pipelines externos de migración, basta definir `AUTO_MIGRATE=false` y `AUTO_SEED=false` en `.env`.
 
-El gateway usa Redis para los cinco usuarios simulados y los tokens opacos con vencimiento de una hora. Después de vaciar Redis, repetir el seeder del gateway. Las bases de negocio no almacenan sesiones del gateway. Los cuatro schedulers ejecutan publicación de outbox, expiración de reservas, finalización de eventos y purga de mensajes según su servicio. El scheduler de disponibilidad solo purga mensajes; no expira asientos.
+### 2. Re-siembra manual opcional (ej. tras vaciar Redis)
+
+Si en algún momento se vacía Redis o se requiere volver a ejecutar migraciones y datos demo manualmente sin reiniciar contenedores:
+
+- **En Windows (PowerShell):**
+  ```powershell
+  .\scripts\seed-demo.ps1
+  ```
+- **En Linux / macOS (Bash):**
+  ```bash
+  for svc in events-service availability-service bookings-service payments-service; do
+    docker compose exec -T "$svc" php artisan migrate --database=pgsql_admin --force
+  done
+  for svc in events-service availability-service bookings-service payments-service api-gateway; do
+    docker compose exec -T "$svc" php artisan db:seed --force
+  done
+  ```
+
+> Nota: `docker-compose.yml` y `docker/stacks/*.yml` comparten los mismos nombres de contenedor (`ticketing-*`) y volúmenes persistentes. Usar solo uno a la vez (ejecutar `down` antes de cambiar entre ambos).
+
+### Arquitectura de contenedores endurecida y puertos expuestos
+
+- **Builds multi-stage sin `root`:** los 5 servicios Laravel, workers y schedulers se construyen en 3 etapas (`extensions` → `vendor` con `composer install --no-dev --optimize-autoloader` → `runtime` sin `composer`, `git` ni paquetes `-dev`) ejecutando como `www-data` (UID `82`). El frontend Next.js standalone corre como `node` (UID `1000`). Todos los contenedores aplican `no-new-privileges:true`.
+- **Segmentación de redes y puertos cerrados:**
+  - `edge-net`: `frontend` y `api-gateway` (únicos servicios con puertos publicados en el host).
+  - `backend-net` (`internal: true`): `api-gateway`, microservicios de dominio, workers y schedulers.
+  - `data-net` (`internal: true`): 4 instancias PostgreSQL, Redis (con autenticación `--requirepass`) y RabbitMQ.
+  - **PostgreSQL, Redis, RabbitMQ y los microservicios internos no exponen puertos al host**; solo son accesibles dentro de las redes internas de Docker.
+- **Healthchecks y reinicio automático:** los 18 contenedores tienen `restart: unless-stopped` y `healthcheck` activo (HTTP `/api/health` en APIs, `pg_isready`, `redis-cli ping` autenticado, `rabbitmq-diagnostics`, `pgrep` en workers/schedulers y `fetch` en frontend).
+
+El gateway usa Redis para los usuarios simulados y los tokens opacos con vencimiento de una hora. Después de vaciar Redis, repetir el seeder del gateway. Las bases de negocio no almacenan sesiones del gateway. Los cuatro schedulers ejecutan publicación de outbox, expiración de reservas, finalización de eventos y purga de mensajes según su servicio. El scheduler de disponibilidad solo purga mensajes; no expira asientos.
 
 | Recurso | Dirección |
 | --- | --- |
-| API pública | http://localhost:8000/api/v1 |
+| Frontend (Marketplace / Admin / Platform) | http://localhost:4200 |
+| API pública (Gateway) | http://localhost:8000/api/v1 |
+| Healthcheck Gateway | http://localhost:8000/api/health |
 | Swagger agregado | http://localhost:8000/api/docs |
 | OpenAPI agregado | http://localhost:8000/docs |
-| RabbitMQ Management (local) | http://localhost:15672 |
-| Frontend | http://localhost:4200 |
 
-Los puertos 8001–8004 son únicamente de depuración en loopback. El frontend usa `/api/v1` y Next.js lo reenvía al gateway. Para iniciar el frontend consultar [frontend/README.md](frontend/README.md).
+El frontend usa `/api/v1` y Next.js lo reenvía internamente a `http://api-gateway:8000` sobre `edge-net`. Para desarrollo local del frontend consultar [frontend/README.md](frontend/README.md).
 
 ## Tenants demo, autenticación única y shells por rol
 
@@ -149,8 +181,8 @@ docker compose config --quiet
 
 Al levantar múltiples microservicios Laravel en Docker (especialmente sobre Windows / WSL2 con bind mounts NTFS/9P), se identificaron y resolvieron cuatro cuellos de botella críticos:
 
-1. **Volúmenes nativos de Docker para `vendor/` (eliminación de 9P en dependencias):** montar `vendor/` desde Windows obliga a PHP, `artisan`, Composer y PHPUnit a leer miles de archivos por el puente 9P.
-   - **Solución:** cada microservicio Laravel monta su propio volumen Linux nombrado (`gateway_vendor`, `events_vendor`, `availability_vendor`, `bookings_vendor`, `payments_vendor` en `/var/www/html/vendor`) tapando el bind mount del código fuente. El script `docker/php/ensure-vendor.sh` (con bloqueo `flock` y verificación SHA-256 de `composer.lock`) hidrata automáticamente el volumen nativo en el primer arranque y cuando cambia `composer.lock`, sin necesidad de workarounds manuales en `/tmp`. El frontend Next.js corre en build `standalone` dentro de la imagen Linux, por lo que `node_modules/` ya vive íntegramente en filesystem nativo.
+1. **Imágenes Linux inmutables con `vendor/` embebido (eliminación total de bind-mounts NTFS/9P):** montar código y `vendor/` desde Windows obliga a PHP, `artisan` y Composer a leer miles de archivos por el puente 9P.
+   - **Solución:** cada microservicio Laravel se empaqueta en un build multi-stage (`docker/php/Dockerfile`) con su código y `vendor/` de producción ya compilados dentro del filesystem nativo de la imagen Linux, y el frontend Next.js corre en modo `standalone` dentro de su propia imagen. Esto elimina la latencia 9P y evita ejecutar `composer install` en tiempo de arranque.
 2. **Validación de timestamps y syscalls `stat()`/`file_exists()` por request:** con `opcache.validate_timestamps = 1` y `opcache.revalidate_freq = 0`, cada solicitud HTTP ejecutaba cientos de llamadas `stat()` sobre `vendor/` y `app/`, generando `~2,500 ms` por servicio (`~5,500 ms` al cruzar Gateway + servicio).
    - **Solución:** `docker/php/php.ini` (`opcache.validate_timestamps = 0`, `opcache.enable_file_override = 1`, `opcache.jit = 1255`, `opcache.jit_buffer_size = 64M`, `opcache.memory_consumption = 256`, `opcache.max_accelerated_files = 20000`, `realpath_cache_size = 8192K`) y `docker/nginx/default.conf` (`open_file_cache` y `location ^~ /api/` directo a `index.php` sin `try_files`).
 3. **Cold-start de workers PHP-FPM, bcrypt y conexiones Redis:** el modo `pm = dynamic`, `BCRYPT_ROUNDS=12`, `APP_DEBUG=true` y conexiones Redis no persistentes añadían latencia en cada salto.
@@ -172,7 +204,7 @@ Si el equipo corre Docker Desktop en Windows o macOS y aún se percibe lentitud 
 | `POST /api/v1/auth/login` vía `frontend (:4200)` | `181–269 ms` (`BCRYPT=12`) | **`38–57 ms`** (`BCRYPT=8`) | ~5× |
 | `POST /api/v1/payments` → reserva `CONFIRMED` + QR | `~15,000–25,000 ms` | **`259 ms`** | ~60× |
 
-*(Nota de desarrollo: con `opcache.validate_timestamps = 0`, tras editar código PHP de un servicio basta ejecutar `docker compose restart <servicio>` para recargar OPcache.)*
+*(Nota de desarrollo: al utilizar imágenes inmutables con `opcache.validate_timestamps = 0`, tras editar código PHP de un servicio basta reconstruirlo con `docker compose up -d --build <servicio>`.)*
 
 ## Validación realizada en Docker
 

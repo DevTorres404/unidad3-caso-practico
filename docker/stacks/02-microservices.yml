@@ -1,27 +1,38 @@
 # =============================================================================
 # Stack 02: Core Domain Microservices (Laravel)
 # Startup order requires 01-infra to be healthy first.
+# Internal-only backend tier: no host ports published.
 # =============================================================================
 
-x-php-service: &php-service
-  image: ticketing-php:local
-  build:
-    context: ../..
-    dockerfile: docker/php/Dockerfile
+x-hardened: &hardened
   restart: unless-stopped
+  security_opt:
+    - no-new-privileges:true
   networks:
-    - ticketing-net
+    - backend-net
+    - data-net
+
+x-http-healthcheck: &http-healthcheck
+  test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/api/health || exit 1"]
+  interval: 10s
+  timeout: 5s
+  retries: 5
+  start_period: 30s
 
 services:
   events-service:
-    <<: *php-service
+    <<: *hardened
+    image: ticketing-events-service:local
+    build:
+      context: ../..
+      dockerfile: docker/php/Dockerfile
+      args:
+        SERVICE_NAME: events-service
     container_name: ticketing-events-service
-    ports:
-      - "127.0.0.1:${EVENTS_SERVICE_PORT:-8001}:8000"
-    volumes:
-      - ../../services/events-service:/var/www/html
-      - events_vendor:/var/www/html/vendor
+    expose:
+      - "8000"
     environment:
+      APP_KEY: ${APP_KEY:-base64:dGlja2V0aW5nLWRlZmF1bHQtYXBwLWtleS0yMDI2LTAxLTAx}
       CACHE_STORE: redis
       SESSION_DRIVER: array
       APP_ENV: ${APP_ENV:-local}
@@ -38,6 +49,7 @@ services:
       DB_ADMIN_PASSWORD: ${EVENTS_DB_PASSWORD:-events_secret}
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-ticketing_redis_secret}
       REDIS_PERSISTENT: "true"
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: 5672
@@ -47,22 +59,23 @@ services:
       RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-ticketing.events}
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-change-me-internal-service-token-2026}
       TENANT_BASE_DOMAINS: ${TENANT_BASE_DOMAINS:-localhost,127.0.0.1,ticketing.local}
-    healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/api/health || exit 1"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-      start_period: 120s
+      AUTO_MIGRATE: ${AUTO_MIGRATE:-true}
+      AUTO_SEED: ${AUTO_SEED:-true}
+    healthcheck: *http-healthcheck
 
   availability-service:
-    <<: *php-service
+    <<: *hardened
+    image: ticketing-availability-service:local
+    build:
+      context: ../..
+      dockerfile: docker/php/Dockerfile
+      args:
+        SERVICE_NAME: availability-service
     container_name: ticketing-availability-service
-    ports:
-      - "127.0.0.1:${AVAILABILITY_SERVICE_PORT:-8002}:8000"
-    volumes:
-      - ../../services/availability-service:/var/www/html
-      - availability_vendor:/var/www/html/vendor
+    expose:
+      - "8000"
     environment:
+      APP_KEY: ${APP_KEY:-base64:dGlja2V0aW5nLWRlZmF1bHQtYXBwLWtleS0yMDI2LTAxLTAx}
       CACHE_STORE: redis
       SESSION_DRIVER: array
       APP_ENV: ${APP_ENV:-local}
@@ -79,6 +92,7 @@ services:
       DB_ADMIN_PASSWORD: ${AVAILABILITY_DB_PASSWORD:-availability_secret}
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-ticketing_redis_secret}
       REDIS_PERSISTENT: "true"
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: 5672
@@ -88,22 +102,23 @@ services:
       RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-ticketing.events}
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-change-me-internal-service-token-2026}
       TENANT_BASE_DOMAINS: ${TENANT_BASE_DOMAINS:-localhost,127.0.0.1,ticketing.local}
-    healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/api/health || exit 1"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-      start_period: 120s
+      AUTO_MIGRATE: ${AUTO_MIGRATE:-true}
+      AUTO_SEED: ${AUTO_SEED:-true}
+    healthcheck: *http-healthcheck
 
   bookings-service:
-    <<: *php-service
+    <<: *hardened
+    image: ticketing-bookings-service:local
+    build:
+      context: ../..
+      dockerfile: docker/php/Dockerfile
+      args:
+        SERVICE_NAME: bookings-service
     container_name: ticketing-bookings-service
-    ports:
-      - "127.0.0.1:${BOOKINGS_SERVICE_PORT:-8003}:8000"
-    volumes:
-      - ../../services/bookings-service:/var/www/html
-      - bookings_vendor:/var/www/html/vendor
+    expose:
+      - "8000"
     environment:
+      APP_KEY: ${APP_KEY:-base64:dGlja2V0aW5nLWRlZmF1bHQtYXBwLWtleS0yMDI2LTAxLTAx}
       CACHE_STORE: redis
       SESSION_DRIVER: array
       APP_ENV: ${APP_ENV:-local}
@@ -120,6 +135,7 @@ services:
       DB_ADMIN_PASSWORD: ${BOOKINGS_DB_PASSWORD:-bookings_secret}
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-ticketing_redis_secret}
       REDIS_PERSISTENT: "true"
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: 5672
@@ -133,25 +149,26 @@ services:
       BOOKING_TTL_SECONDS: ${BOOKING_TTL_SECONDS:-600}
       MAX_SEATS_PER_BOOKING: ${MAX_SEATS_PER_BOOKING:-10}
       TICKET_SIGNING_SECRET: ${TICKET_SIGNING_SECRET:-change-me-ticket-hmac-secret-2026}
+      AUTO_MIGRATE: ${AUTO_MIGRATE:-true}
+      AUTO_SEED: ${AUTO_SEED:-true}
     depends_on:
       availability-service:
         condition: service_healthy
-    healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/api/health || exit 1"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-      start_period: 120s
+    healthcheck: *http-healthcheck
 
   payments-service:
-    <<: *php-service
+    <<: *hardened
+    image: ticketing-payments-service:local
+    build:
+      context: ../..
+      dockerfile: docker/php/Dockerfile
+      args:
+        SERVICE_NAME: payments-service
     container_name: ticketing-payments-service
-    ports:
-      - "127.0.0.1:${PAYMENTS_SERVICE_PORT:-8004}:8000"
-    volumes:
-      - ../../services/payments-service:/var/www/html
-      - payments_vendor:/var/www/html/vendor
+    expose:
+      - "8000"
     environment:
+      APP_KEY: ${APP_KEY:-base64:dGlja2V0aW5nLWRlZmF1bHQtYXBwLWtleS0yMDI2LTAxLTAx}
       CACHE_STORE: redis
       SESSION_DRIVER: array
       APP_ENV: ${APP_ENV:-local}
@@ -168,6 +185,7 @@ services:
       DB_ADMIN_PASSWORD: ${PAYMENTS_DB_PASSWORD:-payments_secret}
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-ticketing_redis_secret}
       REDIS_PERSISTENT: "true"
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: 5672
@@ -180,31 +198,17 @@ services:
       TENANT_BASE_DOMAINS: ${TENANT_BASE_DOMAINS:-localhost,127.0.0.1,ticketing.local}
       PAYMENT_SIMULATION_APPROVAL_RATE: ${PAYMENT_SIMULATION_APPROVAL_RATE:-0.85}
       PAYMENT_SIMULATION_LATENCY_MS: ${PAYMENT_SIMULATION_LATENCY_MS:-0}
+      AUTO_MIGRATE: ${AUTO_MIGRATE:-true}
+      AUTO_SEED: ${AUTO_SEED:-true}
     depends_on:
       bookings-service:
         condition: service_healthy
-    healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/api/health || exit 1"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-      start_period: 120s
+    healthcheck: *http-healthcheck
 
 networks:
-  ticketing-net:
+  backend-net:
     external: true
-    name: ticketing-net
-
-volumes:
-  events_vendor:
+    name: backend-net
+  data-net:
     external: true
-    name: unidad3-caso-practico_events_vendor
-  availability_vendor:
-    external: true
-    name: unidad3-caso-practico_availability_vendor
-  bookings_vendor:
-    external: true
-    name: unidad3-caso-practico_bookings_vendor
-  payments_vendor:
-    external: true
-    name: unidad3-caso-practico_payments_vendor
+    name: data-net

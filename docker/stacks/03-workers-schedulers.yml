@@ -1,32 +1,46 @@
 # =============================================================================
 # Stack 03: Background Workers and Schedulers
 # Startup order requires 01-infra and 02-microservices to be healthy first.
+# Reuses domain service images built by Stack 02.
 # =============================================================================
 
-x-php-service: &php-service
-  image: ticketing-php:local
-  build:
-    context: ../..
-    dockerfile: docker/php/Dockerfile
+x-hardened: &hardened
   restart: unless-stopped
+  stop_signal: SIGTERM
+  entrypoint: ["/usr/local/bin/entrypoint-worker.sh"]
+  security_opt:
+    - no-new-privileges:true
   networks:
-    - ticketing-net
+    - backend-net
+    - data-net
+
+x-worker-healthcheck: &worker-healthcheck
+  test: ["CMD-SHELL", "pgrep -f 'artisan rabbitmq:consume' > /dev/null || exit 1"]
+  interval: 15s
+  timeout: 5s
+  retries: 5
+  start_period: 15s
+
+x-scheduler-healthcheck: &scheduler-healthcheck
+  test: ["CMD-SHELL", "pgrep -f 'artisan schedule:work' > /dev/null || exit 1"]
+  interval: 15s
+  timeout: 5s
+  retries: 5
+  start_period: 15s
 
 services:
   availability-worker:
-    <<: *php-service
+    <<: *hardened
+    image: ticketing-availability-service:local
     container_name: ticketing-availability-worker
-    stop_signal: SIGTERM
-    entrypoint: ["/usr/local/bin/entrypoint-worker.sh"]
     command: ["php", "artisan", "rabbitmq:consume-availability"]
-    volumes:
-      - ../../services/availability-service:/var/www/html
-      - availability_vendor:/var/www/html/vendor
     environment:
       SERVICE_NAME: availability-worker
+      APP_KEY: ${APP_KEY:-base64:dGlja2V0aW5nLWRlZmF1bHQtYXBwLWtleS0yMDI2LTAxLTAx}
       CACHE_STORE: redis
       SESSION_DRIVER: array
       APP_ENV: ${APP_ENV:-local}
+      APP_DEBUG: ${APP_DEBUG:-false}
       DB_CONNECTION: pgsql
       DB_HOST: availability-db
       DB_PORT: 5432
@@ -39,29 +53,33 @@ services:
       DB_ADMIN_PASSWORD: ${AVAILABILITY_DB_PASSWORD:-availability_secret}
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-ticketing_redis_secret}
+      REDIS_PERSISTENT: "true"
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: 5672
       RABBITMQ_USER: ${RABBITMQ_USER:-ticketing}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-ticketing_secret}
       RABBITMQ_VHOST: ${RABBITMQ_VHOST:-/}
       RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-ticketing.events}
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-change-me-internal-service-token-2026}
+      TENANT_BASE_DOMAINS: ${TENANT_BASE_DOMAINS:-localhost,127.0.0.1,ticketing.local}
+    healthcheck: *worker-healthcheck
 
   bookings-worker:
-    <<: *php-service
+    <<: *hardened
+    image: ticketing-bookings-service:local
     container_name: ticketing-bookings-worker
-    stop_signal: SIGTERM
-    entrypoint: ["/usr/local/bin/entrypoint-worker.sh"]
     command: ["php", "artisan", "rabbitmq:consume-bookings"]
-    volumes:
-      - ../../services/bookings-service:/var/www/html
-      - bookings_vendor:/var/www/html/vendor
     environment:
       SERVICE_NAME: bookings-worker
+      APP_KEY: ${APP_KEY:-base64:dGlja2V0aW5nLWRlZmF1bHQtYXBwLWtleS0yMDI2LTAxLTAx}
       AVAILABILITY_SERVICE_URL: http://availability-service:8000
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-change-me-internal-service-token-2026}
+      TENANT_BASE_DOMAINS: ${TENANT_BASE_DOMAINS:-localhost,127.0.0.1,ticketing.local}
       CACHE_STORE: redis
       SESSION_DRIVER: array
       APP_ENV: ${APP_ENV:-local}
+      APP_DEBUG: ${APP_DEBUG:-false}
       DB_CONNECTION: pgsql
       DB_HOST: bookings-db
       DB_PORT: 5432
@@ -74,24 +92,26 @@ services:
       DB_ADMIN_PASSWORD: ${BOOKINGS_DB_PASSWORD:-bookings_secret}
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-ticketing_redis_secret}
+      REDIS_PERSISTENT: "true"
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: 5672
       RABBITMQ_USER: ${RABBITMQ_USER:-ticketing}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-ticketing_secret}
       RABBITMQ_VHOST: ${RABBITMQ_VHOST:-/}
       RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-ticketing.events}
+      BOOKING_TTL_SECONDS: ${BOOKING_TTL_SECONDS:-600}
+      MAX_SEATS_PER_BOOKING: ${MAX_SEATS_PER_BOOKING:-10}
       TICKET_SIGNING_SECRET: ${TICKET_SIGNING_SECRET:-change-me-ticket-hmac-secret-2026}
+    healthcheck: *worker-healthcheck
 
   events-scheduler:
-    <<: *php-service
+    <<: *hardened
+    image: ticketing-events-service:local
     container_name: ticketing-events-scheduler
-    stop_signal: SIGTERM
-    entrypoint: ["/usr/local/bin/entrypoint-worker.sh"]
     command: ["php", "artisan", "schedule:work"]
-    volumes:
-      - ../../services/events-service:/var/www/html
-      - events_vendor:/var/www/html/vendor
     environment:
+      APP_KEY: ${APP_KEY:-base64:dGlja2V0aW5nLWRlZmF1bHQtYXBwLWtleS0yMDI2LTAxLTAx}
       CACHE_STORE: redis
       SESSION_DRIVER: array
       APP_ENV: ${APP_ENV:-local}
@@ -108,6 +128,7 @@ services:
       DB_ADMIN_PASSWORD: ${EVENTS_DB_PASSWORD:-events_secret}
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-ticketing_redis_secret}
       REDIS_PERSISTENT: "true"
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: 5672
@@ -116,19 +137,16 @@ services:
       RABBITMQ_VHOST: ${RABBITMQ_VHOST:-/}
       RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-ticketing.events}
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-change-me-internal-service-token-2026}
-    healthcheck:
-      disable: true
+      TENANT_BASE_DOMAINS: ${TENANT_BASE_DOMAINS:-localhost,127.0.0.1,ticketing.local}
+    healthcheck: *scheduler-healthcheck
 
   availability-scheduler:
-    <<: *php-service
+    <<: *hardened
+    image: ticketing-availability-service:local
     container_name: ticketing-availability-scheduler
-    stop_signal: SIGTERM
-    entrypoint: ["/usr/local/bin/entrypoint-worker.sh"]
     command: ["php", "artisan", "schedule:work"]
-    volumes:
-      - ../../services/availability-service:/var/www/html
-      - availability_vendor:/var/www/html/vendor
     environment:
+      APP_KEY: ${APP_KEY:-base64:dGlja2V0aW5nLWRlZmF1bHQtYXBwLWtleS0yMDI2LTAxLTAx}
       CACHE_STORE: redis
       SESSION_DRIVER: array
       APP_ENV: ${APP_ENV:-local}
@@ -145,6 +163,7 @@ services:
       DB_ADMIN_PASSWORD: ${AVAILABILITY_DB_PASSWORD:-availability_secret}
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-ticketing_redis_secret}
       REDIS_PERSISTENT: "true"
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: 5672
@@ -153,19 +172,16 @@ services:
       RABBITMQ_VHOST: ${RABBITMQ_VHOST:-/}
       RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-ticketing.events}
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-change-me-internal-service-token-2026}
-    healthcheck:
-      disable: true
+      TENANT_BASE_DOMAINS: ${TENANT_BASE_DOMAINS:-localhost,127.0.0.1,ticketing.local}
+    healthcheck: *scheduler-healthcheck
 
   bookings-scheduler:
-    <<: *php-service
+    <<: *hardened
+    image: ticketing-bookings-service:local
     container_name: ticketing-bookings-scheduler
-    stop_signal: SIGTERM
-    entrypoint: ["/usr/local/bin/entrypoint-worker.sh"]
     command: ["php", "artisan", "schedule:work"]
-    volumes:
-      - ../../services/bookings-service:/var/www/html
-      - bookings_vendor:/var/www/html/vendor
     environment:
+      APP_KEY: ${APP_KEY:-base64:dGlja2V0aW5nLWRlZmF1bHQtYXBwLWtleS0yMDI2LTAxLTAx}
       CACHE_STORE: redis
       SESSION_DRIVER: array
       APP_ENV: ${APP_ENV:-local}
@@ -182,6 +198,7 @@ services:
       DB_ADMIN_PASSWORD: ${BOOKINGS_DB_PASSWORD:-bookings_secret}
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-ticketing_redis_secret}
       REDIS_PERSISTENT: "true"
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: 5672
@@ -191,22 +208,19 @@ services:
       RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-ticketing.events}
       AVAILABILITY_SERVICE_URL: http://availability-service:8000
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-change-me-internal-service-token-2026}
+      TENANT_BASE_DOMAINS: ${TENANT_BASE_DOMAINS:-localhost,127.0.0.1,ticketing.local}
       BOOKING_TTL_SECONDS: ${BOOKING_TTL_SECONDS:-600}
       MAX_SEATS_PER_BOOKING: ${MAX_SEATS_PER_BOOKING:-10}
       TICKET_SIGNING_SECRET: ${TICKET_SIGNING_SECRET:-change-me-ticket-hmac-secret-2026}
-    healthcheck:
-      disable: true
+    healthcheck: *scheduler-healthcheck
 
   payments-scheduler:
-    <<: *php-service
+    <<: *hardened
+    image: ticketing-payments-service:local
     container_name: ticketing-payments-scheduler
-    stop_signal: SIGTERM
-    entrypoint: ["/usr/local/bin/entrypoint-worker.sh"]
     command: ["php", "artisan", "schedule:work"]
-    volumes:
-      - ../../services/payments-service:/var/www/html
-      - payments_vendor:/var/www/html/vendor
     environment:
+      APP_KEY: ${APP_KEY:-base64:dGlja2V0aW5nLWRlZmF1bHQtYXBwLWtleS0yMDI2LTAxLTAx}
       CACHE_STORE: redis
       SESSION_DRIVER: array
       APP_ENV: ${APP_ENV:-local}
@@ -223,6 +237,7 @@ services:
       DB_ADMIN_PASSWORD: ${PAYMENTS_DB_PASSWORD:-payments_secret}
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-ticketing_redis_secret}
       REDIS_PERSISTENT: "true"
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: 5672
@@ -232,26 +247,15 @@ services:
       RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-ticketing.events}
       BOOKINGS_SERVICE_URL: http://bookings-service:8000
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-change-me-internal-service-token-2026}
+      TENANT_BASE_DOMAINS: ${TENANT_BASE_DOMAINS:-localhost,127.0.0.1,ticketing.local}
       PAYMENT_SIMULATION_APPROVAL_RATE: ${PAYMENT_SIMULATION_APPROVAL_RATE:-0.85}
       PAYMENT_SIMULATION_LATENCY_MS: ${PAYMENT_SIMULATION_LATENCY_MS:-0}
-    healthcheck:
-      disable: true
+    healthcheck: *scheduler-healthcheck
 
 networks:
-  ticketing-net:
+  backend-net:
     external: true
-    name: ticketing-net
-
-volumes:
-  events_vendor:
+    name: backend-net
+  data-net:
     external: true
-    name: unidad3-caso-practico_events_vendor
-  availability_vendor:
-    external: true
-    name: unidad3-caso-practico_availability_vendor
-  bookings_vendor:
-    external: true
-    name: unidad3-caso-practico_bookings_vendor
-  payments_vendor:
-    external: true
-    name: unidad3-caso-practico_payments_vendor
+    name: data-net

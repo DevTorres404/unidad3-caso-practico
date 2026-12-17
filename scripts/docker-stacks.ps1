@@ -4,7 +4,7 @@
 .DESCRIPTION
     Starts, stops, restarts, or inspects the 4 grouped Compose projects
     (01-infra, 02-microservices, 03-workers-schedulers, 04-entry-frontend)
-    while preserving shared network connectivity and persistent named volumes.
+    while preserving segmented network connectivity and persistent named volumes.
 .PARAMETER Action
     The lifecycle action to perform: up (default), down, restart, or status.
 #>
@@ -24,9 +24,14 @@ $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $StacksDir = Join-Path $RepoRoot "docker\stacks"
 $EnvFile = Join-Path $RepoRoot ".env"
 
-$NetworkName = "ticketing-net"
+$RequiredNetworks = @(
+    @{ Name = "edge-net";    Internal = $false },
+    @{ Name = "backend-net"; Internal = $true  },
+    @{ Name = "data-net";    Internal = $true  }
+)
 
 $VolumePrefix = if ($env:VOLUME_PREFIX) { $env:VOLUME_PREFIX } else { "unidad3-caso-practico" }
+$env:VOLUME_PREFIX = $VolumePrefix
 
 $RequiredVolumes = @(
     "${VolumePrefix}_events_db_data",
@@ -34,19 +39,14 @@ $RequiredVolumes = @(
     "${VolumePrefix}_bookings_db_data",
     "${VolumePrefix}_payments_db_data",
     "${VolumePrefix}_redis_data",
-    "${VolumePrefix}_rabbitmq_data",
-    "${VolumePrefix}_gateway_vendor",
-    "${VolumePrefix}_events_vendor",
-    "${VolumePrefix}_availability_vendor",
-    "${VolumePrefix}_bookings_vendor",
-    "${VolumePrefix}_payments_vendor"
+    "${VolumePrefix}_rabbitmq_data"
 )
 
 $Stacks = @(
-    @{ Project = "01-infra";              File = "01-infra.yml";              Wait = $true  },
-    @{ Project = "02-microservices";      File = "02-microservices.yml";      Wait = $true  },
-    @{ Project = "03-workers-schedulers"; File = "03-workers-schedulers.yml"; Wait = $false },
-    @{ Project = "04-entry-frontend";     File = "04-entry-frontend.yml";     Wait = $true  }
+    @{ Project = "01-infra";              File = "01-infra.yml";              Wait = $true },
+    @{ Project = "02-microservices";      File = "02-microservices.yml";      Wait = $true },
+    @{ Project = "03-workers-schedulers"; File = "03-workers-schedulers.yml"; Wait = $true },
+    @{ Project = "04-entry-frontend";     File = "04-entry-frontend.yml";     Wait = $true }
 )
 
 function Invoke-Docker {
@@ -86,10 +86,17 @@ function Test-DockerResource {
 }
 
 function Ensure-ExternalResources {
-    Write-Host "Ensuring shared network '$NetworkName' exists..." -ForegroundColor Cyan
-    if (-not (Test-DockerResource -Arguments @("network", "inspect", $NetworkName))) {
-        Write-Host "Creating network '$NetworkName'..." -ForegroundColor Yellow
-        Invoke-Docker -Arguments @("network", "create", "--driver", "bridge", $NetworkName)
+    Write-Host "Ensuring segmented networks exist..." -ForegroundColor Cyan
+    foreach ($net in $RequiredNetworks) {
+        if (-not (Test-DockerResource -Arguments @("network", "inspect", $net.Name))) {
+            Write-Host "Creating network '$($net.Name)'..." -ForegroundColor Yellow
+            $createArgs = @("network", "create", "--driver", "bridge")
+            if ($net.Internal) {
+                $createArgs += "--internal"
+            }
+            $createArgs += $net.Name
+            Invoke-Docker -Arguments $createArgs
+        }
     }
 
     Write-Host "Ensuring required persistent volumes exist..." -ForegroundColor Cyan
@@ -174,10 +181,10 @@ function Show-Status {
     Invoke-Docker -Arguments @("compose", "ls")
 
     Write-Host ""
-    Write-Host "=== Containers on '$NetworkName' ===" -ForegroundColor Cyan
+    Write-Host "=== Ticketing Platform Containers ===" -ForegroundColor Cyan
     Invoke-Docker -Arguments @(
         "ps",
-        "--filter", "network=$NetworkName",
+        "--filter", "name=^ticketing-",
         "--format", 'table {{.Names}}\t{{.Label \"com.docker.compose.project\"}}\t{{.Status}}'
     )
 }

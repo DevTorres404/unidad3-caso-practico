@@ -5,6 +5,8 @@
 !.env.example
 README.md
 ARTISAN-COMMANDS.md
+repo.md
+context.md
 openspec
 docs
 mouckup
@@ -12,6 +14,15 @@ odd
 database
 scripts
 frontend
-services
+services/*/vendor
+services/*/.env
+services/*/.env.*
+!services/*/.env.example
+services/*/storage/logs/*
+services/*/storage/framework/cache/data/*
+services/*/storage/framework/sessions/*
+services/*/storage/framework/views/*
+services/*/bootstrap/cache/*.php
+services/*/node_modules
 *.md
 *.log

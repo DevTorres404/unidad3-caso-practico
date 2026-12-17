@@ -3,20 +3,25 @@
 # Startup order requires 01-infra and 02-microservices to be healthy first.
 # =============================================================================
 
+x-hardened: &hardened
+  restart: unless-stopped
+  security_opt:
+    - no-new-privileges:true
+
 services:
   api-gateway:
-    image: ticketing-php:local
+    <<: *hardened
+    image: ticketing-api-gateway:local
     build:
       context: ../..
       dockerfile: docker/php/Dockerfile
+      args:
+        SERVICE_NAME: api-gateway
     container_name: ticketing-api-gateway
-    restart: unless-stopped
     ports:
       - "${GATEWAY_PORT:-8000}:8000"
-    volumes:
-      - ../../services/api-gateway:/var/www/html
-      - gateway_vendor:/var/www/html/vendor
     environment:
+      APP_KEY: ${APP_KEY:-base64:dGlja2V0aW5nLWRlZmF1bHQtYXBwLWtleS0yMDI2LTAxLTAx}
       CACHE_STORE: redis
       SESSION_DRIVER: array
       APP_ENV: ${APP_ENV:-local}
@@ -30,17 +35,23 @@ services:
       TENANT_BASE_DOMAINS: ${TENANT_BASE_DOMAINS:-localhost,127.0.0.1,ticketing.local}
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-ticketing_redis_secret}
       REDIS_PERSISTENT: "true"
+      AUTO_MIGRATE: "false"
+      AUTO_SEED: ${AUTO_SEED:-true}
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/api/health || exit 1"]
       interval: 10s
       timeout: 5s
-      retries: 10
-      start_period: 120s
+      retries: 5
+      start_period: 30s
     networks:
-      - ticketing-net
+      - edge-net
+      - backend-net
+      - data-net
 
   frontend:
+    <<: *hardened
     image: ticketing-frontend:local
     build:
       context: ../../frontend
@@ -48,7 +59,6 @@ services:
       args:
         API_GATEWAY_URL: http://api-gateway:8000
     container_name: ticketing-frontend
-    restart: unless-stopped
     ports:
       - "${FRONTEND_PORT:-4200}:3000"
     environment:
@@ -60,17 +70,18 @@ services:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 10s
       timeout: 5s
-      retries: 10
-      start_period: 20s
+      retries: 5
+      start_period: 15s
     networks:
-      - ticketing-net
+      - edge-net
 
 networks:
-  ticketing-net:
+  edge-net:
     external: true
-    name: ticketing-net
-
-volumes:
-  gateway_vendor:
+    name: edge-net
+  backend-net:
     external: true
-    name: unidad3-caso-practico_gateway_vendor
+    name: backend-net
+  data-net:
+    external: true
+    name: data-net
