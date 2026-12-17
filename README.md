@@ -55,7 +55,7 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
-> **Gestión estricta de secretos (`env_file` obligatorio):** `docker-compose.yml` no contiene contraseñas, llaves criptográficas (`APP_KEY`) ni tokens internos codificados por defecto. Todos los servicios cargan sus variables mediante `env_file` (`path: .env`, `required: true`) y validan la presencia de credenciales con `${VAR:?...}`. En entornos productivos se deben rotar todos los valores de ejemplo tras copiar `.env.example`.
+> **Gestión estricta de secretos (`env_file` obligatorio):** `compose.yaml` no contiene contraseñas, llaves criptográficas (`APP_KEY`) ni tokens internos codificados por defecto (ni `docker/rabbitmq/definitions.json` almacena hashes estáticos). Todos los servicios cargan sus variables mediante `env_file` (`path: .env`, `required: true`) y validan la presencia de credenciales con `${VAR:?...}`. En entornos productivos se deben rotar todos los valores de ejemplo tras copiar `.env.example`.
 
 En PowerShell (Windows), también existe la opción de agrupar los servicios en 4 stacks visuales en Docker Desktop (requiere igualmente `.env`):
 
@@ -84,7 +84,7 @@ Si en algún momento se vacía Redis o se requiere volver a ejecutar migraciones
   done
   ```
 
-> Nota: `docker-compose.yml` y `docker/stacks/*.yml` comparten los mismos nombres de contenedor (`ticketing-*`) y volúmenes persistentes. Usar solo uno a la vez (ejecutar `down` antes de cambiar entre ambos).
+> Nota: `compose.yaml` y `docker/stacks/*.yml` comparten los mismos nombres de contenedor (`ticketing-*`) y volúmenes persistentes. Usar solo uno a la vez (ejecutar `down` antes de cambiar entre ambos).
 
 ## Diagrama de Arquitectura de Redes, Puertos, Usuarios y Volúmenes
 
@@ -152,7 +152,7 @@ El detalle completo del diagnóstico inicial, mediciones de tamaño de imagen, p
 
 | Dimensión | Antes (Configuración Vulnerable / Desarrollo) | Después (Arquitectura Endurecida en Producción) |
 | --- | --- | --- |
-| **Secretos y configuración** | Credenciales por defecto codificadas en `docker-compose.yml` y script SQL de inicialización. | `env_file` obligatorio (`path: .env`, `required: true`), validación `${VAR:?}` sin secretos fallback y `.env.example` documentado. |
+| **Secretos y configuración** | Credenciales por defecto codificadas en `compose.yaml`, `definitions.json` y script SQL de inicialización. | `env_file` obligatorio (`path: .env`, `required: true`), validación `${VAR:?}` sin secretos fallback, hash SHA-256 dinámico en RabbitMQ y `.env.example` documentado. |
 | **Construcción de imagen** | Imagen monolítica con `$PHPIZE_DEPS`, `gcc`, cabeceras `-dev` y `composer` en runtime. | Multi-stage de 3 etapas (`extensions` → `vendor --no-dev --optimize-autoloader` → `runtime` Alpine minimalista) + `.dockerignore`. |
 | **Usuario y permisos FS** | Ejecución como `root` o árbol completo `/var/www/html` escribible por el proceso web. | Usuario dedicado `appuser:appgroup` (`UID/GID 10001`), código y `vendor/` en solo lectura (`root:root`, `go-w`) y escritura restringida a `storage/` y `bootstrap/cache/`. |
 | **Exposición de puertos** | Puertos de bases de datos (`5432`), Redis (`6379`), RabbitMQ (`5672`/`15672`) o microservicios expuestos al host. | Cero `ports:` en datos y microservicios internos (`expose:` únicamente); solo `api-gateway` (`:8000`) y `frontend` (`:4200`) publican puertos al host. |
@@ -407,7 +407,7 @@ npm run test
 npm run test:e2e
 Pop-Location
 
-# 3. Validar docker-compose
+# 3. Validar compose.yaml
 docker compose config --quiet
 ```
 

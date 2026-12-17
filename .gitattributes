@@ -1,0 +1,25 @@
+# Enforce consistent LF line endings across platforms (prevents Windows CRLF issues in Linux containers)
+* text=auto eol=lf
+
+# Container scripts, configuration, SQL init scripts, and orchestration manifests
+*.sh text eol=lf
+*.sql text eol=lf
+*.conf text eol=lf
+*.ini text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.json text eol=lf
+*.mjs text eol=lf
+*.ps1 text eol=lf
+Dockerfile text eol=lf
+.dockerignore text eol=lf
+.env.example text eol=lf
+.gitattributes text eol=lf
+
+# Binary assets
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary
+*.woff2 binary

@@ -84,7 +84,7 @@ docker exec ticketing-availability-db psql -U availability_user -d availability_
 
 ### Eliminar volúmenes de Docker por completo (reset total)
 ```powershell
-# Si estás usando docker-compose.yml (stack único):
+# Si estás usando compose.yaml (stack único):
 docker compose down -v
 docker compose up -d
 
@@ -98,7 +98,7 @@ docker compose down -v
 
 ## 4. Stacks agrupados en Docker Desktop
 
-Los comandos `docker exec ticketing-...` de las secciones anteriores funcionan igual tanto con `docker-compose.yml` como con los 4 stacks agrupados en `docker/stacks/` porque mantienen los mismos nombres de contenedor y volúmenes (`unidad3-caso-practico_*`).
+Los comandos `docker exec ticketing-...` de las secciones anteriores funcionan igual tanto con `compose.yaml` como con los 4 stacks agrupados en `docker/stacks/` porque mantienen los mismos nombres de contenedor y volúmenes (`unidad3-caso-practico_*`).
 
 ```powershell
 # Levantar los 4 grupos en orden (respetando healthchecks)

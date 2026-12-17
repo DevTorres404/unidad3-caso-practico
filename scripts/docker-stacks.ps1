@@ -138,9 +138,13 @@ function Ensure-NoRootComposeConflict {
     $existing = @(& docker ps -a --filter "label=com.docker.compose.project=$rootProject" --format "{{.Names}}" 2>$null)
     if ($existing.Count -gt 0 -and $existing[0] -ne "") {
         Write-Host "Stopping root Compose containers ('$rootProject') to avoid container_name conflicts..." -ForegroundColor Yellow
+        $rootComposeFile = Join-Path $RepoRoot "compose.yaml"
+        if (-not (Test-Path $rootComposeFile)) {
+            $rootComposeFile = Join-Path $RepoRoot "docker-compose.yml"
+        }
         $downArgs = @("compose")
         if (Test-Path $EnvFile) { $downArgs += @("--env-file", $EnvFile) }
-        $downArgs += @("-f", (Join-Path $RepoRoot "docker-compose.yml"), "down")
+        $downArgs += @("-f", $rootComposeFile, "down")
         Invoke-Docker -Arguments $downArgs
     }
 }

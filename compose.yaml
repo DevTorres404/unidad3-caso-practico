@@ -343,6 +343,8 @@ services:
     <<: *hardened
     image: rabbitmq:3.13-management-alpine
     container_name: ticketing-rabbitmq
+    entrypoint: ["/bin/sh", "/etc/rabbitmq/entrypoint.sh"]
+    command: ["rabbitmq-server"]
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-ticketing}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env (copy .env.example to .env)}
@@ -352,6 +354,7 @@ services:
       - "15672"
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
+      - ./docker/rabbitmq/entrypoint.sh:/etc/rabbitmq/entrypoint.sh:ro
       - ./docker/rabbitmq/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
       - ./docker/rabbitmq/definitions.json:/etc/rabbitmq/definitions.json:ro
     healthcheck:

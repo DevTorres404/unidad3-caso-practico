@@ -63,7 +63,7 @@ En este proyecto (`docker/rabbitmq/definitions.json`):
 
 ## 5. Organización de Contenedores en Docker (18 contenedores en 4 grupos)
 
-El sistema sigue el principio de **un proceso principal por contenedor** (API HTTP, workers de RabbitMQ y schedulers separados) y **Database-per-Service**. Para facilitar la visualización en Docker Desktop sin modificar `docker-compose.yml` ni perder datos, los contenedores se agrupan en 4 stacks bajo `docker/stacks/` que comparten la red `ticketing-net` y los volúmenes `unidad3-caso-practico_*`.
+El sistema sigue el principio de **un proceso principal por contenedor** (API HTTP, workers de RabbitMQ y schedulers separados) y **Database-per-Service**. Para facilitar la visualización en Docker Desktop sin modificar `compose.yaml` ni perder datos, los contenedores se agrupan en 4 stacks bajo `docker/stacks/` que comparten las redes segmentadas (`edge-net`, `backend-net`, `data-net`) y los volúmenes `unidad3-caso-practico_*`.
 
 ### `01-infra` — Infraestructura y Bases de Datos (6)
 
